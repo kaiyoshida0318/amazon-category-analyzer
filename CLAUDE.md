@@ -15,6 +15,15 @@ npm run seed:from-html -- <参考HTML>   # 参考HTMLから data/private/seed.js
 
 変更後は `npm run typecheck && npm test` を必ず通すこと。
 
+## バージョンの更新（毎回必ず）
+
+画面左上に `ver x.y.z` を表示している（`package.json` の `version` をビルド時に埋め込む）。
+ユーザーに渡す変更を入れるたびに、次の3つを同じコミットで行う。
+
+1. `package.json` と `package-lock.json` の `version` を上げる（機能追加・見た目の変更は y、不具合修正だけなら z）
+2. `CHANGELOG.md` の先頭に、その版で変わったことを利用者向けの言葉で追記する
+3. ビルドして、左上の表示が新しい番号になっていることを確認する
+
 ## 技術構成
 
 - Vite + TypeScript（strict）。UIフレームワークなし。テンプレート文字列 + イベント委譲。

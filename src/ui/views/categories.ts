@@ -6,10 +6,10 @@ import { GRADES, RESEARCH_STATUSES, type Grade, type ResearchStatus } from '../.
 import type { Ctx, NavParams, View } from '../context';
 import { download, fmt, h, link, makeMatcher, pager, qualityCell, stamp, toast } from '../dom';
 
-type SortKey = 'path' | 'count' | 'grade' | 'status' | 'depth';
+type SortKey = 'path' | 'count' | 'grade' | 'status' | 'depth' | 'covered';
 
 const f = {
-  coverage: 'uncovered' as 'uncovered' | 'covered' | 'all',
+  coverage: 'all' as 'uncovered' | 'covered' | 'all',
   grades: new Set<Grade>(),
   quality: '',
   level1: '',
@@ -66,6 +66,7 @@ export function categoriesView(ctx: Ctx): View {
       grade: (a, b) => GRADE_RANK[a.grade] - GRADE_RANK[b.grade] || a.quality.localeCompare(b.quality, 'ja'),
       status: (a, b) => RESEARCH_STATUSES.indexOf(a.status) - RESEARCH_STATUSES.indexOf(b.status),
       depth: (a, b) => a.path.length - b.path.length,
+      covered: (a, b) => Number(b.covered) - Number(a.covered) || b.count - a.count,
     };
     return rows.sort((a, b) => cmp[f.sort](a, b) * f.dir || formatPath(a.path).localeCompare(formatPath(b.path), 'ja'));
   }
@@ -80,7 +81,8 @@ export function categoriesView(ctx: Ctx): View {
     const lv = (r: CategoryRow, i: number) => (r.path[i] ? `<td class="lv" title="${h(r.path[i])}">${h(r.path[i])}</td>` : '<td class="lv dim">—</td>');
     const body = rows
       .map(
-        (r) => `<tr data-key="${h(r.node.key)}">
+        (r) => `<tr data-key="${h(r.node.key)}" class="${r.covered ? 'covered' : ''}">
+          <td class="cov">${r.covered ? '<span class="covmark on" title="このカテゴリーか配下に自社商品があります">✓ 進出済み</span>' : '<span class="covmark" title="このカテゴリーと配下に自社商品がありません">未進出</span>'}</td>
           ${lv(r, 0)}${lv(r, 1)}${lv(r, 2)}${lv(r, 3)}
           <td class="r">${r.count ? `<a href="#products" data-products="${h(r.node.key)}">${fmt(r.count)}</a>` : '<span class="dim">0</span>'}</td>
           <td>${qualityCell(r.quality)}${r.node.registered.length > 1 ? ` <span class="badge neutral" title="同じ階層パスがCSVに${r.node.registered.length}行あります">×${r.node.registered.length}</span>` : ''}</td>
@@ -91,7 +93,7 @@ export function categoriesView(ctx: Ctx): View {
       )
       .join('');
     return `<div class="table-wrap"><table>
-      <thead><tr>${th('path', '第一階層')}<th>第二階層</th><th>第三階層</th><th>第四階層</th>${th('count', '自社商品数', 'r')}${th('grade', 'クオリティ')}<th>Amazon売れ筋</th>${th('status', 'リサーチ')}<th>メモ</th></tr></thead>
+      <thead><tr>${th('covered', '進出')}${th('path', '第一階層')}<th>第二階層</th><th>第三階層</th><th>第四階層</th>${th('count', '自社商品数', 'r')}${th('grade', 'クオリティ')}<th>Amazon売れ筋</th>${th('status', 'リサーチ')}<th>メモ</th></tr></thead>
       <tbody>${body}</tbody></table>${current.length ? '' : '<div class="empty">条件に合うカテゴリーがありません。絞り込みを緩めてください。</div>'}</div>${pager(current.length, f.page, f.size)}`;
   }
 
@@ -104,7 +106,7 @@ export function categoriesView(ctx: Ctx): View {
       <section class="panel" style="margin-bottom:12px">
         <div class="filters">
           <div class="field">進出状況<div class="seg" role="group">
-            <button data-cov="uncovered">未進出</button><button data-cov="covered">進出済み</button><button data-cov="all">すべて</button></div></div>
+            <button data-cov="all">すべて</button><button data-cov="covered">進出済み</button><button data-cov="uncovered">未進出</button></div></div>
           <div class="field">評価（A〜D）<div class="row" style="gap:4px">${GRADES.map((g) => `<button class="btn" data-g="${g}">${g === '未' ? '選択前' : g}</button>`).join('')}</div></div>
           <label class="field">クオリティ詳細<select id="c-quality"><option value="">すべて</option>${qualities.map((q) => `<option value="${h(q)}">${h(q || '（空欄）')}</option>`).join('')}</select></label>
           <label class="field">第一階層<select id="c-l1" style="max-width:190px"><option value="">すべて</option>${level1.map((n) => `<option value="${h(n)}">${h(n)}</option>`).join('')}</select></label>
@@ -178,7 +180,7 @@ export function categoriesView(ctx: Ctx): View {
       f.sort = 'grade';
       f.dir = 1;
     } else if (act === 'reset') {
-      applyParams({ coverage: 'uncovered', grades: [] });
+      applyParams({ coverage: 'all', grades: [] });
     } else if (act === 'clear-prefix') {
       f.prefix = null;
     } else if (act === 'csv') {

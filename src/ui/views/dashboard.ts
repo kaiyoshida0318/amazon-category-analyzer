@@ -19,8 +19,6 @@ const ui = {
 const SERIES = ['--s1', '--s2', '--s3', '--s4', '--s5', '--s6', '--s7'];
 /** 1行に描くサムネイルの上限（画面幅に収まらない分は隠れる）。 */
 const THUMB_LIMIT = 24;
-/** この件数を超える行には「全n件」ボタンを出し、商品一覧へ移動できるようにする。 */
-const MORE_FROM = 9;
 
 export function dashboardView(ctx: Ctx): View {
   let root: HTMLElement;
@@ -103,8 +101,9 @@ export function dashboardView(ctx: Ctx): View {
         }</button>`;
       })
       .join('');
-    const more = list.length >= MORE_FROM ? `<button class="pmore" data-products="${h(n.key)}" title="この階層の商品を一覧で見る">全${fmt(list.length)}件</button>` : '';
-    return `<div class="strip">${cells}</div>${more}`;
+    // 件数は左端に固定幅で置く（サムネイルの並び始めを行ごとにそろえるため）
+    const total = `<button class="pmore" data-products="${h(n.key)}" title="この階層の商品を一覧で見る">全${fmt(list.length)}件</button>`;
+    return `${total}<div class="strip">${cells}</div>`;
   }
 
   /**
