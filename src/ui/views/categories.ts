@@ -215,7 +215,19 @@ export function categoriesView(ctx: Ctx): View {
       if (f.open.has(key)) {
         for (const k of [...f.open]) if (k === key || k.startsWith(key + '\u001f')) f.open.delete(k);
       } else f.open.add(key);
-      return renderTable();
+      // 表を描き直しても、見ていた位置（表の中と画面全体のスクロール）を変えない
+      const wrap = root.querySelector('.table-wrap');
+      const main = root.closest('.main');
+      const pos = { top: wrap?.scrollTop ?? 0, left: wrap?.scrollLeft ?? 0, main: main?.scrollTop ?? 0 };
+      renderTable();
+      const next = root.querySelector('.table-wrap');
+      if (next) {
+        next.scrollTop = pos.top;
+        next.scrollLeft = pos.left;
+      }
+      if (main) main.scrollTop = pos.main;
+      root.querySelector<HTMLElement>(`[data-open="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+      return;
     }
     const level = t.closest<HTMLElement>('[data-level]');
     const drill = t.closest<HTMLElement>('[data-drill]');
