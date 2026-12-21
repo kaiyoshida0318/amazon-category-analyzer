@@ -126,12 +126,12 @@ async function start(): Promise<void> {
     const cov = store.d.coverage;
     const cell = (label: string, value: number, sub: string, act = '', attn = false) =>
       `<${act ? 'button' : 'div'} class="kpi${attn ? ' attn' : ''}" ${act ? `data-kpi="${act}"` : ''}><small>${label}</small><strong>${fmt(value)}</strong><span>${sub}</span></${act ? 'button' : 'div'}>`;
+    // 押すと一覧に移動できる項目だけを、カテゴリー → 商品の順に並べる
     return [
-      cell('自社商品数', s.products.length, '商品管理番号単位', 'products'),
-      cell('Amazonカテゴリー登録件数', cov.registeredRows, 'CSVの登録行数'),
       cell('ユニークカテゴリー数', cov.uniquePaths, '重複を除いた階層パス', 'all'),
       cell('進出済みカテゴリー数', cov.covered, `全体の ${cov.uniquePaths ? ((cov.covered / cov.uniquePaths) * 100).toFixed(1) : '0.0'}%`, 'covered'),
       cell('未進出カテゴリー数', cov.uncovered, '配下にも自社商品なし', 'uncovered'),
+      cell('自社商品数', s.products.length, '商品管理番号単位', 'products'),
       cell('分類確認が必要な商品数', open, '要確認・未分類', 'review', open > 0),
     ].join('');
   }
