@@ -275,3 +275,23 @@ td.cov { white-space: nowrap; width: 1%; }
 tr.covered > td:first-child { box-shadow: inset 4px 0 0 var(--good); }
 tr.covered { background: #f3faf5; }
 tbody tr.covered:hover { background: #eaf6ee; }
+
+/* ---- 上部の「インポート」と取り込みダイアログ ---- */
+.top-btn { flex: none; border: 1px solid #ffffff55; background: #fff; color: var(--navy); border-radius: 6px; padding: 6px 14px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.top-btn:hover { background: #e8eef7; }
+.top-sep { flex: none; width: 1px; height: 26px; background: #ffffff33; }
+.imp { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.imp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.imp-head b { font-size: 14px; }
+.rms { border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); padding: 10px 12px; font-size: 12.5px; }
+.rms-title { font-weight: 700; margin-bottom: 6px; }
+.rms-row { display: grid; grid-template-columns: 84px 18px 96px 40px minmax(0, 1fr); align-items: center; gap: 8px; padding: 4px 0; border-top: 1px solid var(--line-2); }
+.rms-group { color: var(--muted); font-size: 11.5px; }
+.rms-check { font-size: 15px; line-height: 1; color: var(--faint); }
+.rms-row.req .rms-check { color: var(--navy); }
+.rms-tag { font-size: 10.5px; font-weight: 700; text-align: center; border-radius: 3px; padding: 1px 0; background: #e6ebf2; color: var(--muted); }
+.rms-row.req .rms-tag { background: var(--crit); color: #fff; }
+.rms-why { color: var(--muted); }
+.rms-foot { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line-2); color: var(--muted); font-size: 12px; }
+.rms-details { margin-top: 10px; }
+.rms-details summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 12.5px; margin-bottom: 6px; }

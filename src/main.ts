@@ -8,6 +8,7 @@ import { openStorage } from './storage/storage';
 import { SyncManager } from './sync/manager';
 import type { Ctx, NavParams, View, ViewId } from './ui/context';
 import { confirmDialog, fmt, fmtDate, h, installTooltips, toast } from './ui/dom';
+import { openImportDialog } from './ui/importer';
 import { Store } from './ui/store';
 import { candidatesView } from './ui/views/candidates';
 import { categoriesView } from './ui/views/categories';
@@ -65,6 +66,8 @@ async function start(): Promise<void> {
       <span class="ver" title="ビルド日 ${h(__BUILD_DATE__)}">v${h(__APP_VERSION__)}</span>
       <span class="spacer"></span>
       <div class="top-info" id="foot"></div>
+      <button class="top-btn" id="import-btn" title="楽天の商品CSV・ジャンル対応表・商品画像・AmazonカテゴリーCSVを取り込む">インポート</button>
+      <span class="top-sep" aria-hidden="true"></span>
       <div class="sync" id="sync"></div>
     </header>
     <div class="kpis" id="gkpis"></div>
@@ -181,6 +184,8 @@ async function start(): Promise<void> {
     sync.markDirty();
     syncBox.innerHTML = syncPanel();
   };
+
+  app.querySelector('#import-btn')!.addEventListener('click', () => openImportDialog(ctx));
 
   kpiBox.addEventListener('click', (e) => {
     const act = (e.target as HTMLElement).closest<HTMLElement>('[data-kpi]')?.dataset.kpi;

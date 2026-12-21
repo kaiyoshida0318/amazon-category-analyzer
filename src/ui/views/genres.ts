@@ -8,6 +8,12 @@ import type { Ctx, View } from '../context';
 import { download, fmt, h, makeMatcher, readFileBytes, stamp, toast } from '../dom';
 import { openGenreEditor } from '../editor';
 
+// 上部の「インポート」ダイアログから渡された対応表。この画面を開いたときに取り込む。
+let queuedFile: File | null = null;
+export function queueGenreMapImport(file: File): void {
+  queuedFile = file;
+}
+
 type Filter = 'all' | 'open' | 'ok';
 const f = { filter: 'all' as Filter, query: '' };
 
@@ -107,8 +113,7 @@ export function genresView(ctx: Ctx): View {
     toast(`${message}${fmt(r.applied)}商品を対応表から分類しました（分類先が変わったのは ${fmt(r.changed)}件）`);
   }
 
-  async function onFile(input: HTMLInputElement): Promise<void> {
-    const file = input.files?.[0];
+  async function onFile(file: File | undefined): Promise<void> {
     if (!file) return;
     try {
       const s = ctx.store.state;
@@ -167,6 +172,11 @@ export function genresView(ctx: Ctx): View {
     mount(el) {
       root = el;
       render();
+      if (queuedFile) {
+        const file = queuedFile;
+        queuedFile = null;
+        void onFile(file);
+      }
       root.addEventListener('click', onClick);
       root.addEventListener('input', (e) => {
         const t = e.target as HTMLInputElement;
@@ -176,7 +186,7 @@ export function genresView(ctx: Ctx): View {
       });
       root.addEventListener('change', (e) => {
         const t = e.target as HTMLInputElement;
-        if (t.matches('[data-file]')) void onFile(t);
+        if (t.matches('[data-file]')) void onFile(t.files?.[0]);
       });
     },
     update: () => render(document.activeElement?.id === 'g-q'),

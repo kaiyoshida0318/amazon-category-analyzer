@@ -17,6 +17,7 @@ import { classifiedCsv, classifiedJson, emptyState, hasData, normalizeState, ser
 import { buildShareCode, parseShareCode } from '../../sync/github';
 import type { AppState, Category, ImportInfo } from '../../core/types';
 import type { Ctx, View } from '../context';
+import { rakutenGuideHtml } from '../importer';
 import { confirmDialog, download, fmt, fmtDate, h, readFileBytes, stamp, toast } from '../dom';
 
 type Pending =
@@ -26,6 +27,16 @@ type Pending =
 let pending: Pending | null = null;
 let autoClassify = true;
 let mediaBusy = false;
+
+// 上部の「インポート」ダイアログから渡された取り込み。この画面を開いたときに処理する。
+let queuedCsv: { kind: 'amazon' | 'rakuten'; file: File } | null = null;
+let queuedMediaUrl: string | null = null;
+export function queueCsvImport(kind: 'amazon' | 'rakuten', file: File): void {
+  queuedCsv = { kind, file };
+}
+export function queueMediaImport(url: string): void {
+  queuedMediaUrl = url;
+}
 
 export function dataView(ctx: Ctx, samples: { amazon: string; rakuten: string } | null): View {
   let root: HTMLElement;
@@ -261,6 +272,7 @@ export function dataView(ctx: Ctx, samples: { amazon: string; rakuten: string } 
             ${drop('amazon', 'AmazonカテゴリーCSV', '列：No1・第一階層〜第四階層・URL・クオリティ')}
             ${drop('rakuten', '楽天商品CSV（dl-normal-item）', '列：商品管理番号（商品URL）・商品番号・商品名・ジャンルID・SKU管理番号 など')}
           </div>
+          <details class="rms-details"><summary>楽天の商品CSVは、RMSでどの項目を選んでダウンロードすればいい？</summary>${rakutenGuideHtml()}</details>
           ${samples && !s.categories.length && !s.products.length ? '<p class="note" style="margin-top:10px">手元にCSVが無い場合は <button class="btn small" data-act="sample">サンプルデータで試す</button></p>' : ''}
           <div style="margin-top:12px">${pendingPanel()}</div>
         </section>
@@ -444,6 +456,16 @@ export function dataView(ctx: Ctx, samples: { amazon: string; rakuten: string } 
     mount(el) {
       root = el;
       render();
+      if (queuedCsv) {
+        const q = queuedCsv;
+        queuedCsv = null;
+        void loadCsv(q.kind, q.file);
+      }
+      if (queuedMediaUrl !== null) {
+        (root.querySelector('#adcheck-url') as HTMLInputElement).value = queuedMediaUrl;
+        queuedMediaUrl = null;
+        void importMedia();
+      }
       root.addEventListener('click', (e) => void onClick(e));
       root.addEventListener('change', (e) => {
         const t = e.target as HTMLInputElement;
