@@ -1,0 +1,22 @@
+{
+  "name": "amazon-category-analyzer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Amazon売れ筋カテゴリーと自社（楽天）商品を紐づけ、カテゴリー分布と未進出領域を可視化するツール",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "seed:from-html": "node scripts/extract-seed-from-html.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3",
+    "vite": "^5.4.21",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^2.1.9"
+  }
+}

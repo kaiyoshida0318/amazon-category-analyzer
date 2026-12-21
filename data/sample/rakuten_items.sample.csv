@@ -1,0 +1,11 @@
+商品管理番号（商品URL）,商品番号,商品名,商品画像タイプ1,商品画像パス1,SKU管理番号,システム連携用SKU番号
+sample-001,wat-01,"時計バンド 交換 ベルト 20mm 22mm ナイロン, 防水",CABINET,/sample/wat-01.jpg,,
+sample-001,,,,,sku-001-a,wat-01-black
+sample-001,,,,,sku-001-b,wat-01-navy
+sample-002,fas-01,ネクタイ 細身 ブルー ビジネス,CABINET,/sample/fas-01.jpg,,
+sample-002,,,,,sku-002-a,fas-01-blue
+sample-003,si-01,Nintendo Switch スティックカバー ジョイコン 4個セット,CABINET,/sample/si-01.jpg,,
+sample-003,,,,,sku-003-a,si-01-4
+sample-003,,,,,sku-003-b,si-01-8
+sample-004,ft-01,インソール 衝撃吸収 立ち仕事 サイズ調整,CABINET,/sample/ft-01.jpg,,
+sample-005,zz-01,多機能 便利グッズ 詰め合わせ,CABINET,/sample/zz-01.jpg,,
