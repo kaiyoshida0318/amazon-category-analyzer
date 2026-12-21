@@ -20,6 +20,7 @@
   "archivedClassifications": [Classification],  // CSVから消えた商品の分類（商品が戻れば復元）
   "research": [ResearchEntry],
   "candidates": [Candidate],
+  "genreMap": [GenreMapping],                   // 楽天ジャンル → Amazonカテゴリーの対応表
   "productMedia": { "<商品管理番号>": { "image": "https://…", "label": "短い商品名" } },  // ADcheckから取り込んだ画像・表示名
   "settings": { "rakutenShopId": "", "adcheckUrl": "" },
   "imports": { "amazon": ImportInfo | null, "rakuten": ImportInfo | null },
@@ -61,6 +62,7 @@
 | `name` | string | 商品名 |
 | `imagePath` | string | 商品画像パス1（URLまたは `/xxx/yyy.jpg` 形式） |
 | `skuCount` | number | 同じ商品管理番号を持つSKU行の数（参考値。集計には使わない） |
+| `genreId` | string | 楽天のジャンルID（CSVの `ジャンルID` 列）。無ければ空 |
 
 ## 4. Classification（商品の分類）
 
@@ -69,7 +71,7 @@
 | `productId` | string | `Product.id` |
 | `categoryPath` | string[] \| null | 主カテゴリーの階層パス。未分類は `null` |
 | `secondaryPaths` | string[][] | 副カテゴリー候補。集計には含めない |
-| `source` | `"ai"` \| `"rule"` \| `"manual"` \| `"none"` | AI推定／アプリ内ルール推定／ユーザー／未分類 |
+| `source` | `"ai"` \| `"rule"` \| `"genre"` \| `"manual"` \| `"none"` | AI推定／商品名ルール推定／楽天ジャンル対応表／ユーザー／未分類 |
 | `confirmed` | boolean | ユーザーが確定した分類。自動処理で上書きしない |
 | `needsReview` | boolean | 判断が難しく人の確認が必要 |
 | `reason` | string | 分類した理由 |
@@ -82,6 +84,42 @@
 2. `confirmed` が `true` → **確定**
 3. `needsReview` が `true` → **要確認**
 4. それ以外 → **推定**（`source` が `rule` なら「ルール推定」、それ以外は「AI推定」）
+
+## 4.5 GenreMapping（楽天ジャンル → Amazonカテゴリー）
+
+| 項目 | 型 | 内容 |
+|---|---|---|
+| `genreId` | string | 楽天のジャンルID。主キー |
+| `genrePath` | string[] | 楽天のジャンル階層（上位 → このジャンル） |
+| `categoryPath` | string[] \| null | 対応するAmazonカテゴリーの階層パス。未設定は `null` |
+| `secondaryPaths` | string[][] | 副候補 |
+| `needsReview` | boolean | 人の確認が必要 |
+| `reason` | string | 対応させた理由 |
+| `source` | `"ai"` \| `"manual"` | AIが作成／ユーザーが修正（取り込みで上書きしない） |
+| `updatedAt` | string | ISO 8601 |
+
+商品への適用（`applyGenreClassification`）：商品の `genreId` に対応する行があり、`categoryPath` がカテゴリー一覧にあれば、
+その商品の分類を `source: "genre"` として設定します。`confirmed` の商品は変えません。
+対応する行が無い商品は、いまの分類を残して要確認にします。
+
+対応表ファイル（「ジャンル対応表」画面で出力・取り込み）：
+
+```jsonc
+{
+  "kind": "genre-map",
+  "schemaVersion": 1,
+  "mappings": [
+    {
+      "genreId": "900001",
+      "genrePath": ["腕時計", "腕時計用アクセサリー", "腕時計用ベルト・バンド"],
+      "categoryPath": ["ファッション", "時計バンド"],
+      "secondaryPaths": [],
+      "needsReview": false,
+      "reason": "名称・用途が一致。"
+    }
+  ]
+}
+```
 
 ## 5. ResearchEntry（カテゴリー単位のリサーチ記録）
 

@@ -13,6 +13,7 @@ import { candidatesView } from './ui/views/candidates';
 import { categoriesView } from './ui/views/categories';
 import { dashboardView } from './ui/views/dashboard';
 import { dataView } from './ui/views/data';
+import { genresView } from './ui/views/genres';
 import { productsView } from './ui/views/products';
 
 // data/private/seed.json があれば同梱する（.gitignore 済み。無ければ空で起動）。
@@ -27,6 +28,7 @@ const VIEWS: { id: ViewId; label: string; group?: string }[] = [
   { id: 'dashboard', label: 'ダッシュボード', group: '分析' },
   { id: 'categories', label: 'カテゴリー分析' },
   { id: 'products', label: '自社商品' },
+  { id: 'genres', label: 'ジャンル対応表' },
   { id: 'candidates', label: '商品候補', group: 'リサーチ' },
   { id: 'data', label: 'データ更新', group: '管理' },
 ];
@@ -82,6 +84,7 @@ async function start(): Promise<void> {
     dashboard: () => dashboardView(ctx),
     categories: () => categoriesView(ctx),
     products: () => productsView(ctx),
+    genres: () => genresView(ctx),
     candidates: () => candidatesView(ctx),
     data: () => dataView(ctx, samples),
   };

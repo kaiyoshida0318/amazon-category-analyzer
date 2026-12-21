@@ -175,6 +175,13 @@ export function applyProductImport(
   const restoredIds: string[] = [];
   const out: Classification[] = [];
 
+  // CSV に列が無くて空になった項目（ジャンルID・画像パス）は、前回の値を引き継ぐ
+  const previous = new Map(current.products.map((p) => [p.id, p]));
+  incoming = incoming.map((p) => {
+    const old = previous.get(p.id);
+    return old && ((!p.genreId && old.genreId) || (!p.imagePath && old.imagePath)) ? { ...p, genreId: p.genreId || old.genreId, imagePath: p.imagePath || old.imagePath } : p;
+  });
+
   for (const p of incoming) {
     const fp = fingerprint(p);
     const existing = active.get(p.id);

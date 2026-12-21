@@ -3,7 +3,7 @@ import { formatPath, gradeOf, pathKey, primaryRow } from '../../core/categories'
 import { STATUS_LABEL, statusOf } from '../../core/classification';
 import { imageUrl, productPageUrl } from '../../core/products';
 import { classifiedCsv } from '../../core/state';
-import type { Classification, ClassificationStatus, Product } from '../../core/types';
+import type { Classification, ClassificationStatus, GenreMapping, Product } from '../../core/types';
 import type { Ctx, NavParams, View } from '../context';
 import { download, fmt, gradeBadge, h, link, makeMatcher, pager, stamp, toast } from '../dom';
 import { openClassificationEditor } from '../editor';
@@ -13,11 +13,12 @@ const f = {
   status: 'all' as NonNullable<NavParams['status']>,
   level1: '',
   prefix: null as string[] | null,
+  genreId: '',
   page: 1,
   size: 50,
 };
 
-const SOURCE_LABEL: Record<Classification['source'], string> = { ai: 'AI', rule: 'ルール', manual: '手動', none: '—' };
+const SOURCE_LABEL: Record<Classification['source'], string> = { ai: 'AI', rule: '商品名ルール', genre: '楽天ジャンル', manual: '手動', none: '—' };
 
 export function productsView(ctx: Ctx): View {
   let root: HTMLElement;
@@ -26,6 +27,7 @@ export function productsView(ctx: Ctx): View {
     if (!p) return;
     if (p.status) f.status = p.status;
     f.prefix = p.prefix?.length ? p.prefix : null;
+    f.genreId = p.genreId ?? '';
     f.level1 = '';
     f.query = '';
     f.page = 1;
@@ -41,21 +43,31 @@ export function productsView(ctx: Ctx): View {
       const st = statusOf(c);
       if (f.status === 'open' ? !(st === 'review' || st === 'unclassified') : f.status !== 'all' && st !== f.status) return false;
       const path = c?.categoryPath ?? [];
+      if (f.genreId && p.genreId !== f.genreId) return false;
       if (f.level1 && path[0] !== f.level1) return false;
       if (prefixKey) {
         const k = pathKey(path);
         if (!(k === prefixKey || k.startsWith(prefixKey + '\u001f'))) return false;
       }
-      return match(`${p.code} ${p.name} ${p.id} ${path.join(' ')}`);
+      return match(`${p.code} ${p.name} ${p.id} ${p.genreId} ${path.join(' ')}`);
     });
   }
 
+  function genreLine(p: Product): string {
+    if (!p.genreId) return '';
+    const g = genreById.get(p.genreId);
+    return `<div class="sec">楽天：${h(g?.genrePath[g.genrePath.length - 1] ?? '対応表に未登録')}（${h(p.genreId)}）</div>`;
+  }
+
   function statusBadge(st: ClassificationStatus, c?: Classification): string {
-    const label = st === 'estimated' ? (c?.source === 'rule' ? 'ルール推定' : 'AI推定') : STATUS_LABEL[st];
+    const label = st === 'estimated' ? (c?.source === 'rule' ? 'ルール推定' : c?.source === 'genre' ? 'ジャンル対応' : 'AI推定') : STATUS_LABEL[st];
     return `<span class="badge ${st}">${label}</span>`;
   }
 
+  let genreById = new Map<string, GenreMapping>();
+
   function table(): string {
+    genreById = new Map(ctx.store.state.genreMap.map((g) => [g.genreId, g]));
     const list = filtered();
     const max = Math.max(1, Math.ceil(list.length / f.size));
     f.page = Math.min(Math.max(1, f.page), max);
@@ -77,7 +89,7 @@ export function productsView(ctx: Ctx): View {
           <td><div class="thumb">${img ? `<img src="${h(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(document.createTextNode('画像なし'))">` : '画像なし'}</div></td>
           <td class="pname"><div class="code">${h(p.code || '（商品番号なし）')}</div><div class="nm" title="${h(p.name)}">${h(p.name)}</div>
             <div class="pid">商品管理番号 ${page ? `<a href="${h(page)}" target="_blank" rel="noopener noreferrer">${h(p.id)} ↗</a>` : h(p.id)}</div></td>
-          <td class="catpath">${path ? levels : '<span class="dim">未分類</span>'}${secondary}</td>
+          <td class="catpath">${path ? levels : '<span class="dim">未分類</span>'}${secondary}${genreLine(p)}</td>
           <td>${row ? `<span class="quality">${gradeBadge(gradeOf(row.quality))}<small>${h(row.quality)}</small></span>` : '<span class="dim">—</span>'}</td>
           <td>${row ? link(row.url, 'ランキング') : '<span class="dim">—</span>'}</td>
           <td>${statusBadge(st, c)}<div class="pid" style="margin-top:3px">分類元：${SOURCE_LABEL[c?.source ?? 'none']}</div></td>
@@ -99,7 +111,7 @@ export function productsView(ctx: Ctx): View {
     const level1 = [...new Set(s.classifications.map((c) => c.categoryPath?.[0]).filter((x): x is string => Boolean(x)))].sort((a, b) => a.localeCompare(b, 'ja'));
     const tab = (id: typeof f.status, label: string, n: number) => `<button data-status="${id}" aria-pressed="${f.status === id}">${label} <span class="num">${fmt(n)}</span></button>`;
     root.innerHTML = `
-      <div class="page-head"><div><h1>自社商品</h1><p>1商品につき主カテゴリーは1つ。AIの推定とユーザーの確定を分けて管理します</p></div>
+      <div class="page-head"><div><h1>自社商品</h1><p>1商品につき主カテゴリーは1つ。分類は楽天ジャンルの対応表から決まり、ここで個別に確定した分類はそれより優先されます</p></div>
         <div class="row"><button class="btn" data-act="csv">分類済みデータをCSV出力</button></div></div>
       <section class="panel" style="margin-bottom:12px">
         <div class="filters">
@@ -109,6 +121,7 @@ export function productsView(ctx: Ctx): View {
           <label class="field" style="flex:1;min-width:240px">検索<input type="search" id="p-q" value="${h(f.query)}" placeholder="商品番号・商品名・カテゴリー名"></label>
         </div>
         ${f.prefix ? `<div style="margin-top:8px"><span class="chip">階層：${h(formatPath(f.prefix))}<button data-act="clear-prefix" aria-label="階層の絞り込みを解除">×</button></span></div>` : ''}
+        ${f.genreId ? `<div style="margin-top:8px"><span class="chip">楽天ジャンル：${h(s.genreMap.find((g) => g.genreId === f.genreId)?.genrePath.join(' › ') || f.genreId)}（${h(f.genreId)}）<button data-act="clear-genre" aria-label="ジャンルの絞り込みを解除">×</button></span></div>` : ''}
         ${s.settings.rakutenShopId || Object.keys(s.productMedia).length ? '' : '<p class="note" style="margin:8px 0 0">商品画像を表示するには「データ更新」画面でADcheckから画像を取り込むか、楽天の店舗URL名を設定してください。</p>'}
       </section>
       <div id="p-table"></div>`;
@@ -148,7 +161,11 @@ export function productsView(ctx: Ctx): View {
       return;
     }
     const act = t.closest<HTMLElement>('[data-act]')?.dataset.act;
-    if (act === 'clear-prefix') {
+    if (act === 'clear-genre') {
+      f.genreId = '';
+      shell();
+      renderTable();
+    } else if (act === 'clear-prefix') {
       f.prefix = null;
       shell();
       renderTable();

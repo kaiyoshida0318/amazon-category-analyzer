@@ -1,5 +1,5 @@
 /** ダッシュボード：集計・カテゴリーツリー（自社商品のサムネイル付き）・グラフ。 */
-import { bestQuality, formatPath, keyToPath, pathKey, type TreeNode } from '../../core/categories';
+import { bestQuality, formatPath, keyToPath, pathKey, rankingLink, type TreeNode } from '../../core/categories';
 import { statusOf } from '../../core/classification';
 import { imageUrl } from '../../core/products';
 import { GRADES, type Grade, type Product } from '../../core/types';
@@ -107,6 +107,17 @@ export function dashboardView(ctx: Ctx): View {
     return `<div class="strip">${cells}</div>${more}`;
   }
 
+  /**
+   * そのカテゴリーの Amazon 売れ筋ランキングを新しいタブで開くボタン。
+   * CSV に行がない上位階層は、配下の URL から推定したリンクを使う（推定できなければ出さない）。
+   */
+  function amazonLink(n: TreeNode): string {
+    const link = rankingLink(n);
+    if (!link) return '';
+    const note = link.derived ? '（配下のURLから推定したページ）' : '';
+    return `<a class="ext" href="${h(link.url)}" target="_blank" rel="noopener noreferrer" data-ext title="「${h(n.name)}」のAmazon売れ筋ランキングを開く${note}" aria-label="${h(n.name)}のAmazon売れ筋ランキングを新しいタブで開く">Amazon ↗</a>`;
+  }
+
   function tree(): string {
     const rec = (n: TreeNode): string => {
       if (!inScope(n)) return '';
@@ -119,6 +130,7 @@ export function dashboardView(ctx: Ctx): View {
             ${kids.length ? `<button class="tw" data-toggle="${h(n.key)}" aria-label="${open ? '折りたたむ' : '展開する'}">${open ? '▼' : '▶'}</button>` : '<span class="tw"></span>'}
             <span class="lv">${n.depth}</span><span class="t" title="${h(formatPath(n.path))}">${h(n.name)}</span>
             ${q && q.grade !== '未' ? gradeBadge(q.grade) : ''}
+            ${amazonLink(n)}
           </div>
           <div class="r">${fmt(n.rows)}</div>
           <div class="r cnt${n.count ? '' : ' zero'}">${n.count ? `<a href="#products" data-products="${h(n.key)}" title="この階層の商品一覧へ">${fmt(n.count)}</a>` : '0'}</div>
@@ -223,6 +235,8 @@ export function dashboardView(ctx: Ctx): View {
       e.preventDefault();
       return ctx.go('products', { prefix: keyToPath(products.dataset.products!), status: 'all' });
     }
+    // 外部リンクはそのまま開く（行の開閉はしない）
+    if (t.closest('[data-ext]')) return;
     const tw = t.closest<HTMLElement>('[data-toggle]');
     if (tw) return toggle(tw.dataset.toggle!);
     const row = t.closest<HTMLElement>('.tree-row.has-kids[data-row]');

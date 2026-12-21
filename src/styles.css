@@ -139,6 +139,8 @@ button.kpi:hover { border-color: #9fb0c8; }
 .tree-name span.t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tree-row[aria-level='1'] .tree-name span.t { font-weight: 700; }
 .tree-name .lv { font-size: 10px; color: var(--faint); border: 1px solid var(--line); border-radius: 3px; padding: 0 3px; flex: none; }
+.tree-name .ext { flex: none; margin-left: 2px; padding: 1px 7px; border: 1px solid #c5cfdd; border-radius: 10px; background: var(--surface); font-size: 11px; font-weight: 700; color: var(--accent); white-space: nowrap; line-height: 1.5; }
+.tree-name .ext:hover { background: var(--accent-soft); border-color: var(--s1); text-decoration: none; }
 .tw { width: 20px; height: 22px; border: 0; background: none; cursor: pointer; color: var(--muted); flex: none; font-size: 11px; padding: 0; }
 .tw:hover { color: var(--ink); }
 .tree-row .r { text-align: right; font-variant-numeric: tabular-nums; }

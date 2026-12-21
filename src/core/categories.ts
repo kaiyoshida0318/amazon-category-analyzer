@@ -190,3 +190,72 @@ export function diffCategories(before: Category[], after: Category[]): CategoryD
   for (const [k, c] of a) if (!b.has(k)) diff.removed.push(c.path);
   return diff;
 }
+
+// ---------------------------------------------------------------------------
+// ランキングページへのリンク
+// ---------------------------------------------------------------------------
+
+const BESTSELLERS = 'https://www.amazon.co.jp/gp/bestsellers';
+/** 例：…/gp/bestsellers/fashion/333211011/ref=zg_bs_nav_fashion_3_333013011 */
+const RANKING_URL = /^https:\/\/www\.amazon\.co\.jp\/gp\/bestsellers\/([a-z0-9-]+)(?:\/(\d+))?(?:\/ref=zg_bs_nav_[a-z0-9-]+?_(\d+)(?:_(\d+))?)?\/?(?:\?.*)?$/;
+
+export interface RankingLink {
+  url: string;
+  /** CSV に行がなく、配下の行の URL から推定したリンク。 */
+  derived: boolean;
+}
+
+const linkMemo = new WeakMap<TreeNode, RankingLink | null>();
+
+/**
+ * その階層の Amazon 売れ筋ランキングの URL。
+ * CSV に行があればその URL。行がない上位階層は、配下の行の URL から推定する。
+ * - 子の URL の ref（zg_bs_nav_<部門>_<階層>_<親ID>）が指す親ページ
+ * - それで決まらない第一階層は、配下の大半が同じ部門ならその部門のトップ
+ * 推定できなければ null。
+ */
+export function rankingLink(node: TreeNode): RankingLink | null {
+  if (linkMemo.has(node)) return linkMemo.get(node)!;
+  const result = computeRankingLink(node);
+  linkMemo.set(node, result);
+  return result;
+}
+
+function computeRankingLink(node: TreeNode): RankingLink | null {
+  const own = primaryRow(node)?.url ?? '';
+  if (/^https?:\/\//i.test(own)) return { url: own, derived: false };
+
+  // 子の ref が指す親ページ。子の階層番号が、このツリーでの深さと合うものだけ採用する
+  // （CSV の階層が Amazon の階層と食い違っている箇所で、別カテゴリーへ飛ばさないため）。
+  const votes = new Map<string, number>();
+  let children = 0;
+  for (const child of node.children) {
+    for (const row of child.registered) {
+      children++;
+      const m = RANKING_URL.exec(row.url);
+      if (!m || !m[3]) continue;
+      const offset = Number(m[3]) - child.depth;
+      if ((offset !== 0 && offset !== -1) || (!m[4] && m[3] !== '1')) continue;
+      const url = m[4] ? `${BESTSELLERS}/${m[1]}/${m[4]}` : `${BESTSELLERS}/${m[1]}`;
+      votes.set(url, (votes.get(url) ?? 0) + 1);
+    }
+  }
+  const best = [...votes.entries()].sort((a, b) => b[1] - a[1])[0];
+  if (best && best[1] * 2 > children) return { url: best[0], derived: true };
+
+  // 第一階層で配下が十分に多く、大半が同じ部門なら部門トップ
+  if (node.depth === 1 && node.rows >= 30) {
+    const slugs = new Map<string, number>();
+    const walk = (n: TreeNode) => {
+      for (const row of n.registered) {
+        const m = RANKING_URL.exec(row.url);
+        if (m) slugs.set(m[1], (slugs.get(m[1]) ?? 0) + 1);
+      }
+      n.children.forEach(walk);
+    };
+    walk(node);
+    const top = [...slugs.entries()].sort((a, b) => b[1] - a[1])[0];
+    if (top && top[1] >= node.rows * 0.6) return { url: `${BESTSELLERS}/${top[0]}`, derived: true };
+  }
+  return null;
+}

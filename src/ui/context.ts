@@ -2,10 +2,12 @@ import type { Grade } from '../core/types';
 import type { SyncManager } from '../sync/manager';
 import type { Store } from './store';
 
-export type ViewId = 'dashboard' | 'categories' | 'products' | 'candidates' | 'data';
+export type ViewId = 'dashboard' | 'categories' | 'products' | 'genres' | 'candidates' | 'data';
 
 /** 画面を切り替えるときに渡す絞り込み条件。 */
 export interface NavParams {
+  /** この楽天ジャンルIDの商品に絞る。 */
+  genreId?: string;
   /** この階層パス配下に絞る。 */
   prefix?: string[];
   grades?: Grade[];

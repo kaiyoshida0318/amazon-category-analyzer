@@ -10,6 +10,7 @@ import {
   type ProductImportResult,
 } from '../../core/classification';
 import { decodeBytes, parseCsv, toCsv } from '../../core/csv';
+import { applyGenreClassification, type GenreApplyResult } from '../../core/genres';
 import { extractAdcheckMedia, mergeMedia, parseAdcheckUrl } from '../../core/media';
 import { imageUrl, parseRakutenCsv } from '../../core/products';
 import { classifiedCsv, classifiedJson, emptyState, hasData, normalizeState, serializeState, withLog } from '../../core/state';
@@ -20,7 +21,7 @@ import { confirmDialog, download, fmt, fmtDate, h, readFileBytes, stamp, toast }
 
 type Pending =
   | { kind: 'amazon'; info: ImportInfo; categories: Category[]; diff: CategoryDiff; affected: number; warnings: string[] }
-  | { kind: 'rakuten'; info: ImportInfo; result: ProductImportResult; warnings: string[] };
+  | { kind: 'rakuten'; info: ImportInfo; result: ProductImportResult; genre: GenreApplyResult; warnings: string[] };
 
 let pending: Pending | null = null;
 let autoClassify = true;
@@ -60,7 +61,7 @@ export function dataView(ctx: Ctx, samples: { amazon: string; rakuten: string } 
         pending = {
           kind,
           info: { fileName, importedAt: new Date().toISOString(), rows: r.items.length, encoding },
-          result: computeProductImport(r.items),
+          ...computeProductImport(r.items),
           warnings: r.warnings,
         };
       }
@@ -71,8 +72,12 @@ export function dataView(ctx: Ctx, samples: { amazon: string; rakuten: string } 
     }
   }
 
-  const computeProductImport = (items: ProductImportResult['products']) =>
-    applyProductImport(st(), items, { classifier: autoClassify && st().categories.length ? createClassifier(st().categories) : null });
+  /** 商品CSVを取り込み、続けて楽天ジャンルの対応表から分類を決める。 */
+  function computeProductImport(items: ProductImportResult['products']): { result: ProductImportResult; genre: GenreApplyResult } {
+    const result = applyProductImport(st(), items, { classifier: autoClassify && st().categories.length ? createClassifier(st().categories) : null });
+    const genre = applyGenreClassification(result.products, result.classifications, st().genreMap, st().categories);
+    return { result: { ...result, classifications: genre.classifications }, genre };
+  }
 
   function applyPending(): void {
     if (!pending) return;
@@ -89,7 +94,7 @@ export function dataView(ctx: Ctx, samples: { amazon: string; rakuten: string } 
       const r = pending.result;
       next = withLog(
         { ...s, products: r.products, classifications: r.classifications, archivedClassifications: r.archivedClassifications, imports: { ...s.imports, rakuten: pending.info } },
-        { kind: 'rakuten', fileName: pending.info.fileName, summary: `${fmt(r.products.length)}商品（新規 ${r.diff.added.length}・削除 ${r.diff.removed.length}・内容変更 ${r.diff.changed.length}・分類対象 ${r.pendingIds.length}）` },
+        { kind: 'rakuten', fileName: pending.info.fileName, summary: `${fmt(r.products.length)}商品（新規 ${r.diff.added.length}・削除 ${r.diff.removed.length}・内容変更 ${r.diff.changed.length}・ジャンル対応表から分類 ${pending.genre.applied}・分類先の変更 ${pending.genre.changed}）` },
       );
     }
     pending = null;
@@ -118,7 +123,12 @@ export function dataView(ctx: Ctx, samples: { amazon: string; rakuten: string } 
         ${r.diff.added.length ? `<h3>新規商品</h3>${list(r.diff.added.map(name))}` : ''}
         ${r.diff.removed.length ? `<h3>削除された商品（分類は保管し、商品が戻れば復元します）</h3>${list(r.diff.removed.map(name))}` : ''}
         ${r.diff.changed.length ? `<h3>商品名・商品番号が変わった商品</h3>${list(r.diff.changed.map((c) => name(c.after)))}` : ''}
-        <label class="row" style="margin:6px 0"><input type="checkbox" id="auto-classify" ${autoClassify ? 'checked' : ''}> 新規商品をカテゴリー名との一致で仮分類する（結果は推定・要確認として登録）</label>
+        <h3>楽天ジャンルによる分類</h3>
+        <div class="stats"><span class="stat">ジャンルIDあり<b>${fmt(r.products.length - pending.genre.withoutGenre)}</b></span><span class="stat add">対応表から分類<b>${fmt(pending.genre.applied)}</b></span><span class="stat chg">分類先が変わる<b>${fmt(pending.genre.changed)}</b></span><span class="stat">確定済みで据え置き<b>${fmt(pending.genre.skippedConfirmed)}</b></span><span class="stat${pending.genre.unmappedGenres.length ? ' del' : ''}">対応表にないジャンル<b>${fmt(pending.genre.unmappedGenres.length)}</b></span></div>
+        ${pending.genre.withoutGenre === r.products.length ? '<p class="note">このCSVにはジャンルID列がありません。ジャンルによる分類は行いません。</p>' : ''}
+        ${st().genreMap.length === 0 && pending.genre.withoutGenre < r.products.length ? '<p class="note">ジャンル対応表がまだありません。「ジャンル対応表」画面で対応表JSONを取り込むと、ジャンルIDから分類できます（CSVの反映後でも構いません）。</p>' : ''}
+        ${pending.genre.unmappedGenres.length && st().genreMap.length ? `<p class="note">対応表にないジャンルID：${h(pending.genre.unmappedGenres.slice(0, 20).join('、'))}。これらの商品はいまの分類を残して要確認にします。</p>` : ''}
+                <label class="row" style="margin:6px 0"><input type="checkbox" id="auto-classify" ${autoClassify ? 'checked' : ''}> ジャンル対応表で決まらない新規商品を、商品名とカテゴリー名の一致で仮分類する</label>
         <p class="note">変更のない商品は再分類しません。確定済みの分類は内容が変わってもそのまま引き継ぎます。</p>`;
     }
     return `<div class="diff" id="pending"><div class="panel-head"><h2>${pending.kind === 'amazon' ? 'AmazonカテゴリーCSV' : '楽天商品CSV'} の更新内容（まだ反映していません）</h2>
@@ -249,7 +259,7 @@ export function dataView(ctx: Ctx, samples: { amazon: string; rakuten: string } 
           <p class="note">ファイルを選ぶと更新前後の差分を表示します。内容を確認してから反映できます。Shift-JIS / CP932 / UTF-8 は自動判定します。</p>
           <div class="grid" style="grid-template-columns:1fr 1fr">
             ${drop('amazon', 'AmazonカテゴリーCSV', '列：No1・第一階層〜第四階層・URL・クオリティ')}
-            ${drop('rakuten', '楽天商品CSV（dl-normal-item）', '列：商品管理番号（商品URL）・商品番号・商品名・商品画像パス1・SKU管理番号 など')}
+            ${drop('rakuten', '楽天商品CSV（dl-normal-item）', '列：商品管理番号（商品URL）・商品番号・商品名・ジャンルID・SKU管理番号 など')}
           </div>
           ${samples && !s.categories.length && !s.products.length ? '<p class="note" style="margin-top:10px">手元にCSVが無い場合は <button class="btn small" data-act="sample">サンプルデータで試す</button></p>' : ''}
           <div style="margin-top:12px">${pendingPanel()}</div>
@@ -440,7 +450,7 @@ export function dataView(ctx: Ctx, samples: { amazon: string; rakuten: string } 
         if (t.matches('[data-file]')) void onFile(t);
         else if (t.id === 'auto-classify' && pending?.kind === 'rakuten') {
           autoClassify = t.checked;
-          pending = { ...pending, result: computeProductImport(pending.result.products) };
+          pending = { ...pending, ...computeProductImport(pending.result.products) };
           render();
         }
       });

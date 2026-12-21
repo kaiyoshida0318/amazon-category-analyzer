@@ -39,7 +39,7 @@ const fingerprint = (p) => {
 const now = new Date().toISOString();
 const categories = D.categories.map((c) => ({ id: c.id, path: c.p, url: c.url, quality: c.q }));
 const catById = new Map(categories.map((c) => [c.id, c]));
-const products = D.products.map((p) => ({ id: String(p.id), code: p.code, name: p.name, imagePath: '', skuCount: 0 }));
+const products = D.products.map((p) => ({ id: String(p.id), code: p.code, name: p.name, imagePath: '', skuCount: 0, genreId: '' }));
 
 const classifications = D.products.map((p) => {
   const cat = catById.get(p.cat);
@@ -73,6 +73,7 @@ const state = {
   archivedClassifications: [],
   research: [],
   candidates: [],
+  genreMap: [],
   productMedia: {},
   settings: { rakutenShopId: '', adcheckUrl: '' },
   imports: {

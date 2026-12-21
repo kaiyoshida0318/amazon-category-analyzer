@@ -128,7 +128,7 @@ describe('楽天商品', () => {
     const before = products();
     const after: Product[] = [
       ...before.slice(1).map((p) => (p.id === 'sample-002' ? { ...p, name: p.name + ' 新色' } : p)),
-      { id: 'sample-006', code: 'gt-01', name: 'ギター ピック 6枚', imagePath: '', skuCount: 0 },
+      { id: 'sample-006', code: 'gt-01', name: 'ギター ピック 6枚', imagePath: '', skuCount: 0, genreId: '' },
     ];
     const d = diffProducts(before, after);
     expect(d.added.map((p) => p.id)).toEqual(['sample-006']);
@@ -170,7 +170,7 @@ describe('分類', () => {
     // 商品名が変わり、新規商品が1件増え、1件消える
     const incoming: Product[] = [
       ...s.products.filter((p) => p.id !== 'sample-001').map((p) => (p.id === 'sample-005' ? { ...p, name: p.name + ' 改' } : p)),
-      { id: 'sample-006', code: 'gt-01', name: 'ギター ピック 6枚', imagePath: '', skuCount: 0 },
+      { id: 'sample-006', code: 'gt-01', name: 'ギター ピック 6枚', imagePath: '', skuCount: 0, genreId: '' },
     ];
     const r = applyProductImport({ products: s.products, classifications: edited, archivedClassifications: [] }, incoming, {
       classifier: createClassifier(s.categories),
@@ -348,5 +348,126 @@ describe('商品画像（ADcheck連携）', async () => {
     const again = mergeMedia(list, r.media, {});
     expect(again.media['sample-001'].image).toBe('https://shop.example/1.jpg');
     expect(again.changed).toBe(0);
+  });
+});
+
+describe('ランキングへのリンク', async () => {
+  const { rankingLink } = await import('../src/core/categories');
+  const B = 'https://www.amazon.co.jp/gp/bestsellers';
+  const cat = (id: number, path: string[], url: string) => ({ id, path, url, quality: '' });
+
+  it('CSVに行があればそのURL、無い親は子のrefから推定する', () => {
+    const index = buildCategoryIndex(
+      [
+        cat(1, ['ギター', 'エレキギター'], `${B}/musical-instruments/111/ref=zg_bs_nav_musical-instruments_2_999`),
+        cat(2, ['ギター', 'ベースギター'], `${B}/musical-instruments/112/ref=zg_bs_nav_musical-instruments_2_999`),
+        cat(3, ['薬局', '衛生用品', 'マスク'], `${B}/hpc/333/ref=zg_bs_nav_hpc_2_222`),
+        cat(4, ['薬局', '衛生用品'], `${B}/hpc/222/ref=zg_bs_nav_hpc_1`),
+      ],
+      [],
+    );
+    const node = (...p: string[]) => index.nodes.get(pathKey(p))!;
+    expect(rankingLink(node('ギター', 'エレキギター'))).toEqual({ url: `${B}/musical-instruments/111/ref=zg_bs_nav_musical-instruments_2_999`, derived: false });
+    // 中カテゴリー相当の第一階層：子の ref が指す親ページ
+    expect(rankingLink(node('ギター'))).toEqual({ url: `${B}/musical-instruments/999`, derived: true });
+    // 大カテゴリーの第一階層：子の ref が部門トップを指す
+    expect(rankingLink(node('薬局'))).toEqual({ url: `${B}/hpc`, derived: true });
+  });
+
+  it('階層が食い違う子からは推定せず、別カテゴリーへ飛ばさない', () => {
+    const index = buildCategoryIndex([cat(1, ['服', '時計バンド'], `${B}/fashion/333/ref=zg_bs_nav_fashion_3_777`)], []);
+    expect(rankingLink(index.nodes.get(pathKey(['服']))!)).toBeNull();
+  });
+
+  it('配下が多く同じ部門に集まる第一階層は部門トップにする', () => {
+    const rows = Array.from({ length: 40 }, (_, i) => cat(i + 1, ['服', `中${i % 4}`, `小${i}`], `${B}/fashion/${1000 + i}/ref=zg_bs_nav_fashion_3_${500 + (i % 4)}`));
+    const index = buildCategoryIndex(rows, []);
+    expect(rankingLink(index.nodes.get(pathKey(['服']))!)).toEqual({ url: `${B}/fashion`, derived: true });
+    // 第二階層は子の ref から
+    expect(rankingLink(index.nodes.get(pathKey(['服', '中1']))!)).toEqual({ url: `${B}/fashion/501`, derived: true });
+  });
+});
+
+describe('楽天ジャンル対応表', async () => {
+  const { applyGenreClassification, importGenreMap, productsByGenre, upsertGenreMapping, genreMapFile } = await import('../src/core/genres');
+  const mapping = (genreId: string, categoryPath: string[] | null, extra: Record<string, unknown> = {}) => ({
+    genreId,
+    genrePath: ['楽天', `ジャンル${genreId}`],
+    categoryPath,
+    secondaryPaths: [] as string[][],
+    needsReview: false,
+    reason: '名称が一致。',
+    source: 'ai' as const,
+    updatedAt: '',
+    ...extra,
+  });
+  const MAP = [
+    mapping('900001', ['ファッション', '時計バンド']),
+    mapping('900002', ['ファッション', 'メンズ', '服＆ファッション小物'], { needsReview: true, secondaryPaths: [['ファッション', 'メンズ', '服＆ファッション小物', 'ネクタイ']] }),
+    mapping('900003', ['ゲーム', 'Nintendo Switch', 'アクセサリ']),
+    mapping('900004', ['ドラッグストア', 'フットケア', 'インソール']),
+  ];
+
+  it('商品CSVからジャンルIDを読み、SKU行では数えない', () => {
+    const list = products();
+    expect(list.map((p) => p.genreId)).toEqual(['900001', '900002', '900003', '900004', '900099']);
+    expect(productsByGenre(list).get('900001')).toHaveLength(1);
+  });
+
+  it('対応表どおりに分類し、同じジャンルは同じ分類先になる', () => {
+    const s = sampleState();
+    const r = applyGenreClassification(s.products, s.classifications, MAP, s.categories);
+    const of = (id: string) => r.classifications.find((c) => c.productId === id)!;
+    expect(r.applied).toBe(4);
+    expect(of('sample-002')).toMatchObject({ categoryPath: ['ファッション', 'メンズ', '服＆ファッション小物'], source: 'genre', needsReview: true, confirmed: false });
+    expect(of('sample-002').reason).toContain('ID 900002');
+    expect(of('sample-002').secondaryPaths).toEqual([['ファッション', 'メンズ', '服＆ファッション小物', 'ネクタイ']]);
+    expect(of('sample-003').categoryPath).toEqual(['ゲーム', 'Nintendo Switch', 'アクセサリ']);
+    // 商品名ルールでは第四階層に入っていた2商品だけ、分類先が変わる
+    expect(r.changed).toBe(2);
+    // 対応表に無いジャンルは、いまの分類を残して要確認
+    expect(r.unmappedGenres).toEqual(['900099']);
+    expect(of('sample-005').needsReview).toBe(true);
+    expect(of('sample-005').reason).toContain('900099');
+    // もう一度かけても結果は変わらない
+    const again = applyGenreClassification(s.products, r.classifications, MAP, s.categories);
+    expect(again.changed).toBe(0);
+    expect(again.classifications).toEqual(r.classifications);
+    // 集計の整合性は保たれる
+    expect(buildCategoryIndex(s.categories, r.classifications).roots.reduce((n, x) => n + x.count, 0)).toBe(4);
+  });
+
+  it('個別に確定した商品は対応表で上書きしない', () => {
+    const s = sampleState();
+    const fixed = s.classifications.map((c) => (c.productId === 'sample-001' ? { ...c, categoryPath: ['ギター', '弦'], confirmed: true, needsReview: false, source: 'manual' as const } : c));
+    const r = applyGenreClassification(s.products, fixed, MAP, s.categories);
+    expect(r.skippedConfirmed).toBe(1);
+    expect(r.classifications.find((c) => c.productId === 'sample-001')?.categoryPath).toEqual(['ギター', '弦']);
+  });
+
+  it('カテゴリー一覧に無い分類先は使わない', () => {
+    const s = sampleState();
+    const r = applyGenreClassification(s.products, s.classifications, [mapping('900001', ['存在しない', 'カテゴリー'])], s.categories);
+    expect(r.applied).toBe(0);
+    expect(r.unmappedGenres).toContain('900001');
+  });
+
+  it('ジャンルID列の無いCSVを取り込んでも、前回のジャンルIDを引き継ぐ', () => {
+    const s = sampleState();
+    const withoutGenre = s.products.map((p) => ({ ...p, genreId: '' }));
+    const r = applyProductImport(s, withoutGenre);
+    expect(r.products.map((p) => p.genreId)).toEqual(s.products.map((p) => p.genreId));
+  });
+
+  it('対応表JSONの出力・取り込み。手動で直した行は上書きしない', () => {
+    const s = sampleState();
+    const first = importGenreMap(genreMapFile(MAP), [], s.categories);
+    expect(first).toMatchObject({ added: 4, updated: 0, errors: [] });
+    const edited = upsertGenreMapping(first.genreMap, { ...first.genreMap.find((m) => m.genreId === '900001')!, categoryPath: ['ギター', 'ピック'], source: 'manual' });
+    const second = importGenreMap({ mappings: [...MAP, mapping('900005', ['無い', 'パス']), mapping('900006', ['ギター', '弦'])] }, edited, s.categories);
+    expect(second).toMatchObject({ added: 1, updated: 3, keptManual: 1 });
+    expect(second.errors).toHaveLength(1);
+    expect(second.genreMap.find((m) => m.genreId === '900001')?.categoryPath).toEqual(['ギター', 'ピック']);
+    expect(() => importGenreMap({ foo: 1 }, [], s.categories)).toThrow();
   });
 });

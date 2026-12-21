@@ -19,6 +19,7 @@ export function parseRakutenCsv(rows: string[][]): ParseResult<Product> {
   const iImg = col(['商品画像パス1']);
   const iSku = col(['SKU管理番号']);
   const iSysSku = col(['システム連携用SKU番号']);
+  const iGenre = col(['ジャンルID', 'ジャンルＩＤ', '全商品ディレクトリID']);
   if (iId < 0 || iName < 0) {
     throw new Error('楽天商品CSVの見出し（商品管理番号・商品名）が見つかりません。ファイルを確認してください。');
   }
@@ -32,7 +33,7 @@ export function parseRakutenCsv(rows: string[][]): ParseResult<Product> {
     rowCount++;
     let p = byId.get(id);
     if (!p) {
-      p = { id, code: '', name: '', imagePath: '', skuCount: 0 };
+      p = { id, code: '', name: '', imagePath: '', skuCount: 0, genreId: '' };
       byId.set(id, p);
     }
     const name = (row[iName] ?? '').trim();
@@ -41,6 +42,8 @@ export function parseRakutenCsv(rows: string[][]): ParseResult<Product> {
     if (code && !p.code) p.code = code;
     const img = iImg >= 0 ? (row[iImg] ?? '').trim() : '';
     if (img && !p.imagePath) p.imagePath = img;
+    const genre = iGenre >= 0 ? (row[iGenre] ?? '').trim() : '';
+    if (genre && !p.genreId) p.genreId = genre;
     const hasSku = (iSku >= 0 && (row[iSku] ?? '').trim() !== '') || (iSysSku >= 0 && (row[iSysSku] ?? '').trim() !== '');
     if (hasSku) p.skuCount++;
   }

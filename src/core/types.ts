@@ -33,10 +33,12 @@ export interface Product {
   imagePath: string;
   /** この商品にぶら下がる SKU 行数（参考値。集計には使わない）。 */
   skuCount: number;
+  /** 楽天のジャンルID。CSV に列が無ければ空。 */
+  genreId: string;
 }
 
 /** 分類を誰が決めたか。 */
-export type ClassificationSource = 'ai' | 'rule' | 'manual' | 'none';
+export type ClassificationSource = 'ai' | 'rule' | 'genre' | 'manual' | 'none';
 
 /** 表示用の分類状態。 */
 export type ClassificationStatus = 'confirmed' | 'estimated' | 'review' | 'unclassified';
@@ -47,7 +49,7 @@ export interface Classification {
   categoryPath: string[] | null;
   /** 副カテゴリー候補。集計には使わない。 */
   secondaryPaths: string[][];
-  /** ai = AI推定 / rule = アプリ内ルール推定 / manual = ユーザー / none = 未分類 */
+  /** ai = AI推定 / rule = 商品名からのルール推定 / genre = 楽天ジャンル対応表 / manual = ユーザー / none = 未分類 */
   source: ClassificationSource;
   /** ユーザーが確定した分類。CSV 更新や再分類で上書きされない。 */
   confirmed: boolean;
@@ -57,6 +59,23 @@ export interface Classification {
   reason: string;
   /** 分類時点の商品内容（商品番号+商品名）の指紋。変更検出に使う。 */
   fingerprint: string;
+  updatedAt: string;
+}
+
+/** 楽天ジャンル → Amazonカテゴリーの対応（1ジャンル1行）。 */
+export interface GenreMapping {
+  /** 楽天のジャンルID。 */
+  genreId: string;
+  /** 楽天のジャンル階層（上位 → このジャンル）。 */
+  genrePath: string[];
+  /** 対応するAmazonカテゴリー。未設定は null。 */
+  categoryPath: string[] | null;
+  secondaryPaths: string[][];
+  /** ぴったりの階層が無いなど、人の確認が必要。 */
+  needsReview: boolean;
+  reason: string;
+  /** ai = AIが作成 / manual = ユーザーが修正（取り込みで上書きしない） */
+  source: 'ai' | 'manual';
   updatedAt: string;
 }
 
@@ -120,7 +139,7 @@ export interface ImportInfo {
 
 export interface ImportLogEntry {
   at: string;
-  kind: 'amazon' | 'rakuten' | 'restore' | 'ai-result' | 'media';
+  kind: 'amazon' | 'rakuten' | 'restore' | 'ai-result' | 'media' | 'genre';
   fileName: string;
   summary: string;
 }
@@ -135,6 +154,8 @@ export interface AppState {
   archivedClassifications: Classification[];
   research: ResearchEntry[];
   candidates: Candidate[];
+  /** 楽天ジャンル → Amazonカテゴリーの対応表。 */
+  genreMap: GenreMapping[];
   /** 商品管理番号 → 画像・表示名。 */
   productMedia: Record<string, ProductMedia>;
   settings: Settings;
