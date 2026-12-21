@@ -65,7 +65,7 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }
 .tabs a[aria-current='page'] { color: var(--navy); border-bottom-color: var(--navy); }
 .tabs .pill { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 10px; background: #f2a600; color: #2b1d00; }
 .main { flex: 1; min-height: 0; min-width: 0; overflow: auto; }
-.page { padding: 16px 22px 48px; min-width: 1000px; }
+.page { padding: 16px 22px 48px; min-width: 940px; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 14px; flex-wrap: wrap; }
 .page-head h1 { font-size: 19px; }
 .page-head p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
@@ -117,20 +117,21 @@ textarea { width: 100%; resize: vertical; }
 .quality { display: inline-flex; align-items: center; gap: 6px; }
 .quality small { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
 
-/* ---- KPI（全画面共通の帯。枠ではなく縦線で区切る） ---- */
-.kpis { flex: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); background: var(--surface); border-bottom: 1px solid var(--line); }
+/* ---- KPI（全画面共通。左の列に縦に並べ、横線で区切る） ---- */
+.shell { flex: 1; min-height: 0; display: flex; }
+.content { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.kpis { flex: none; width: 204px; display: flex; flex-direction: column; background: var(--surface); border-right: 1px solid var(--line); overflow-y: auto; }
 .kpis[hidden] { display: none; }
-.kpi { background: none; border: 0; border-right: 1px solid var(--line); border-radius: 0; padding: 10px 22px 9px; text-align: left; cursor: default; min-width: 0; }
-.kpi:last-child { border-right: 0; }
+.kpi { background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 13px 18px 12px; text-align: left; cursor: default; min-width: 0; }
 button.kpi { cursor: pointer; }
 button.kpi:hover { background: var(--surface-2); }
-.kpi small { display: block; color: var(--muted); font-weight: 600; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.kpi strong { display: block; font-size: 23px; line-height: 1.3; font-variant-numeric: tabular-nums; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-weight: 600; }
-.kpi span { display: block; font-size: 11px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.kpi.attn { box-shadow: inset 0 -3px 0 #f2a600; }
+.kpi small { display: block; color: var(--muted); font-weight: 600; font-size: 11.5px; }
+.kpi strong { display: block; font-size: 25px; line-height: 1.3; font-variant-numeric: tabular-nums; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-weight: 600; }
+.kpi span { display: block; font-size: 11px; color: var(--faint); }
+.kpi.attn { box-shadow: inset 4px 0 0 #f2a600; }
 
 /* ---- ツリー ---- */
-.tree { max-height: max(460px, calc(100vh - 290px)); overflow: auto; border-top: 1px solid var(--line); }
+.tree { max-height: max(460px, calc(100vh - 210px)); overflow: auto; border-top: 1px solid var(--line); }
 .tree-row { display: grid; grid-template-columns: minmax(240px, 27%) 64px 72px 64px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 34px; padding: 3px 8px 3px 0; border-bottom: 1px solid var(--line-2); }
 .tree-row.has-kids { cursor: pointer; }
 .tree-row:hover { background: var(--surface-2); }
@@ -177,7 +178,7 @@ button.kpi:hover { background: var(--surface-2); }
 .key i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
 
 /* ---- 表 ---- */
-.table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 6px; max-height: calc(100vh - 330px); min-height: 240px; background: var(--surface); }
+.table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 6px; max-height: calc(100vh - 250px); min-height: 240px; background: var(--surface); }
 table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
 th, td { padding: 7px 9px; border-bottom: 1px solid var(--line-2); text-align: left; vertical-align: top; }
 th { position: sticky; top: 0; z-index: 2; background: #eef1f6; color: #3d4b63; font-size: 11.5px; white-space: nowrap; border-bottom: 1px solid var(--line); }

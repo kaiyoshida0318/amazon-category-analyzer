@@ -60,7 +60,8 @@ async function start(): Promise<void> {
     kv,
   );
 
-  // 画面上部は3つに分ける：左＝ロゴとバージョン、右＝データの状態とチーム共有、下＝集計とメニュー
+  // 上部の帯：左＝ロゴとバージョン、右＝データの状態・インポート・チーム共有。
+  // その下：左の列＝集計（全画面共通）、右＝メニューのタブと各画面
   app.innerHTML = `<header class="top">
       <a href="#dashboard" class="logo" aria-label="カテゴリ分析くん ダッシュボードへ"><img src="${logoUrl}" alt="カテゴリ分析くん" width="556" height="191"></a>
       <span class="ver" title="ビルド日 ${h(__BUILD_DATE__)}">v${h(__APP_VERSION__)}</span>
@@ -70,9 +71,13 @@ async function start(): Promise<void> {
       <span class="top-sep" aria-hidden="true"></span>
       <div class="sync" id="sync"></div>
     </header>
-    <div class="kpis" id="gkpis"></div>
-    <nav class="tabs" id="nav" aria-label="メニュー"></nav>
-    <main class="main"><div class="page" id="page"></div></main>`;
+    <div class="shell">
+      <aside class="kpis" id="gkpis" aria-label="集計"></aside>
+      <div class="content">
+        <nav class="tabs" id="nav" aria-label="メニュー"></nav>
+        <main class="main"><div class="page" id="page"></div></main>
+      </div>
+    </div>`;
   const nav = app.querySelector('#nav') as HTMLElement;
   const foot = app.querySelector('#foot') as HTMLElement;
   const syncBox = app.querySelector('#sync') as HTMLElement;
