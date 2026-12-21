@@ -10,7 +10,8 @@ import {
   type ProductImportResult,
 } from '../../core/classification';
 import { decodeBytes, parseCsv, toCsv } from '../../core/csv';
-import { parseRakutenCsv } from '../../core/products';
+import { extractAdcheckMedia, mergeMedia, parseAdcheckUrl } from '../../core/media';
+import { imageUrl, parseRakutenCsv } from '../../core/products';
 import { classifiedCsv, classifiedJson, emptyState, hasData, normalizeState, serializeState, withLog } from '../../core/state';
 import { buildShareCode, parseShareCode } from '../../sync/github';
 import type { AppState, Category, ImportInfo } from '../../core/types';
@@ -23,6 +24,7 @@ type Pending =
 
 let pending: Pending | null = null;
 let autoClassify = true;
+let mediaBusy = false;
 
 export function dataView(ctx: Ctx, samples: { amazon: string; rakuten: string } | null): View {
   let root: HTMLElement;
@@ -197,10 +199,39 @@ export function dataView(ctx: Ctx, samples: { amazon: string; rakuten: string } 
     }
   }
 
+  async function importMedia(): Promise<void> {
+    const input = (root.querySelector('#adcheck-url') as HTMLInputElement).value.trim();
+    const src = parseAdcheckUrl(input);
+    if (!src) return toast('ADcheckのURLを確認してください。「https://…/adcheck/?shop=店舗ID」の形式で入力します', 'err');
+    mediaBusy = true;
+    render();
+    try {
+      const res = await fetch(`${src.dataUrl}?t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(res.status === 404 ? `店舗「${src.shop}」のデータが見つかりません。URLの shop を確認してください。` : `ADcheckのデータを取得できませんでした（${res.status}）。`);
+      const s = st();
+      const r = mergeMedia(s.products, s.productMedia, extractAdcheckMedia(await res.json()));
+      ctx.store.set(
+        withLog(
+          { ...s, productMedia: r.media, settings: { ...s.settings, adcheckUrl: input } },
+          { kind: 'media', fileName: `ADcheck（${src.shop}）`, summary: `商品画像 ${fmt(r.withImage)}/${fmt(s.products.length)}件（更新 ${fmt(r.changed)}件・画像なし ${fmt(r.missing.length)}件）` },
+        ),
+      );
+      toast(`商品画像を取り込みました：${fmt(r.withImage)}/${fmt(s.products.length)}件`);
+    } catch (e) {
+      const msg = e instanceof TypeError ? 'ADcheckに接続できませんでした。URLとネットワークを確認してください。' : (e as Error).message;
+      toast(msg, 'err');
+    } finally {
+      mediaBusy = false;
+      render();
+    }
+  }
+
   function render(): void {
     const s = st();
     const open = s.classifications.filter((c) => ['review', 'unclassified'].includes(statusOf(c)));
     const unclassifiedCount = s.classifications.filter((c) => statusOf(c) === 'unclassified').length;
+    const noImage = s.products.filter((p) => !imageUrl(p, s.settings, s.productMedia));
+    const withImage = s.products.length - noImage.length;
     const info = (i: ImportInfo | null, unit: string) =>
       i ? `${h(i.fileName)}<br><span class="note">${fmtDate(i.importedAt)}・${fmt(i.rows)}${unit}・${i.encoding === 'shift_jis' ? 'Shift-JIS/CP932' : 'UTF-8'}</span>` : '<span class="note">未取り込み</span>';
     const drop = (kind: 'amazon' | 'rakuten', title: string, hint: string) => `
@@ -253,13 +284,24 @@ export function dataView(ctx: Ctx, samples: { amazon: string; rakuten: string } 
           </div>
         </section>
 
+        <section class="panel" id="media-panel"><h2>商品画像（ADcheck連携）</h2>
+          <p class="note">ADcheckに登録されている商品画像と短い商品名を、商品管理番号で突き合わせて取り込みます。取り込んだ画像はカテゴリーツリーと商品一覧に表示され、チーム共有にも保存されます。</p>
+          <div class="filters">
+            <label class="field" style="flex:1;min-width:320px">ADcheckのURL（?shop= 付き）
+              <input type="url" id="adcheck-url" value="${h(s.settings.adcheckUrl)}" placeholder="https://〜.github.io/adcheck/?shop=店舗ID" spellcheck="false"></label>
+            <button class="btn primary" data-act="media-import" ${mediaBusy ? 'disabled' : ''}>${mediaBusy ? '取り込み中…' : '画像を取り込む'}</button>
+          </div>
+          <div class="stats" style="margin-top:8px"><span class="stat">画像あり<b>${fmt(withImage)}</b></span><span class="stat${s.products.length - withImage ? ' chg' : ''}">画像なし<b>${fmt(s.products.length - withImage)}</b></span></div>
+          ${noImage.length ? `<p class="note" style="margin:0">画像なし：${h(noImage.slice(0, 12).map((p) => p.code || p.id).join('、'))}${noImage.length > 12 ? ` ほか${noImage.length - 12}件` : ''}。ADcheck側で画像を登録してから、もう一度取り込んでください。</p>` : ''}
+        </section>
+
         <section class="panel"><h2>設定</h2>
           <div class="filters" style="margin-top:6px">
             <label class="field">楽天の店舗URL名（https://www.rakuten.co.jp/<b>ここ</b>/）
               <input type="text" id="shop-id" value="${h(s.settings.rakutenShopId)}" placeholder="例：my-shop" style="width:260px"></label>
             <button class="btn" data-act="save-settings">保存</button>
           </div>
-          <p class="note" style="margin-top:6px">商品画像（商品画像パス1）と楽天の商品ページへのリンクに使います。</p>
+          <p class="note" style="margin-top:6px">楽天の商品ページへのリンクと、ADcheckに画像がない商品の画像（商品CSVの商品画像パス1）に使います。</p>
         </section>
 
         <section class="panel"><h2>更新履歴</h2>
@@ -303,6 +345,8 @@ export function dataView(ctx: Ctx, samples: { amazon: string; rakuten: string } 
     if (!act) return;
     const s = st();
     switch (act) {
+      case 'media-import':
+        return importMedia();
       case 'sync-connect':
         return connectSync();
       case 'sync-push':

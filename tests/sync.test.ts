@@ -33,7 +33,7 @@ function member(client: GitHubClient, initial: AppState = emptyState()) {
   const kv = memoryKv();
   const sync = new SyncManager({ getState: () => box.state, replaceState: (s) => (box.state = s), notify: () => undefined }, kv, () => client);
   const edit = (shop: string) => {
-    box.state = { ...box.state, settings: { rakutenShopId: shop } };
+    box.state = { ...box.state, settings: { rakutenShopId: shop, adcheckUrl: '' } };
     sync.markDirty();
   };
   return { box, kv, sync, edit };
@@ -95,7 +95,7 @@ describe('GitHub クライアント', () => {
 describe('同期の流れ', () => {
   it('1人目が保存し、2人目が読み込む', async () => {
     const { repo, client } = fakeRepo();
-    const a = member(client, { ...emptyState(), settings: { rakutenShopId: 'shop-a' } });
+    const a = member(client, { ...emptyState(), settings: { rakutenShopId: 'shop-a', adcheckUrl: '' } });
     await a.sync.connect({ repo: 'someone/data-repo', token: TOKEN });
     expect(await a.sync.pull()).toBe('empty');
     expect(await a.sync.push()).toBe('saved');

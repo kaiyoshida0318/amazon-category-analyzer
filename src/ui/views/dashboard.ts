@@ -1,41 +1,57 @@
-/** ダッシュボード：集計・カテゴリーツリー・ツリーマップ・グラフ。 */
-import { bestQuality, formatPath, keyToPath, type TreeNode } from '../../core/categories';
+/** ダッシュボード：集計・カテゴリーツリー（自社商品のサムネイル付き）・グラフ。 */
+import { bestQuality, formatPath, keyToPath, pathKey, type TreeNode } from '../../core/categories';
 import { statusOf } from '../../core/classification';
-import { treemapLayout } from '../../core/treemap';
-import { GRADES, type Grade } from '../../core/types';
+import { imageUrl } from '../../core/products';
+import { GRADES, type Grade, type Product } from '../../core/types';
 import type { Ctx, View } from '../context';
 import { fmt, gradeBadge, h, pct, tipAttr } from '../dom';
+import { openClassificationEditor } from '../editor';
 
 type Scope = 'active' | 'all' | 'empty';
-type Metric = 'products' | 'rows';
 
 const ui = {
-  sel: '',
+  /** 直前にグラフから開いた行（強調表示用）。 */
+  focus: '',
   expanded: new Set<string>(),
   scope: 'active' as Scope,
-  metric: 'products' as Metric,
 };
 
 const SERIES = ['--s1', '--s2', '--s3', '--s4', '--s5', '--s6', '--s7'];
+/** 1行に描くサムネイルの上限（画面幅に収まらない分は隠れる）。 */
+const THUMB_LIMIT = 24;
+/** この件数を超える行には「全n件」ボタンを出し、商品一覧へ移動できるようにする。 */
+const MORE_FROM = 9;
 
 export function dashboardView(ctx: Ctx): View {
   let root: HTMLElement;
-  /** 第一階層名 → 系列色。商品数の多い順に固定で割り当て、絞り込みでは変えない。 */
+  /** 第一階層名 → 系列色。商品数の多い順に固定で割り当てる。 */
   let colorOf = new Map<string, string>();
   let uncoveredMemo = new Map<string, boolean>();
+  /** 階層パス（キー）→ その配下に分類された商品。 */
+  let productsUnder = new Map<string, Product[]>();
 
   const d = () => ctx.store.d;
   const total = () => d().index.classifiedProducts;
+  const byCount = (a: TreeNode, b: TreeNode) => b.count - a.count || b.rows - a.rows || a.name.localeCompare(b.name, 'ja');
 
   function prepare(): void {
     const ranked = [...d().index.roots].filter((n) => n.count > 0).sort(byCount);
     colorOf = new Map(ranked.slice(0, SERIES.length).map((n, i) => [n.name, `var(${SERIES[i]})`]));
     uncoveredMemo = new Map();
-    if (ui.sel && !d().index.nodes.has(ui.sel)) ui.sel = '';
+    productsUnder = new Map();
+    for (const p of ctx.store.state.products) {
+      const path = d().classById.get(p.id)?.categoryPath;
+      if (!path) continue;
+      for (let i = 1; i <= path.length; i++) {
+        const key = pathKey(path.slice(0, i));
+        const list = productsUnder.get(key);
+        if (list) list.push(p);
+        else productsUnder.set(key, [p]);
+      }
+    }
   }
 
   const color = (node: { path: string[] }) => colorOf.get(node.path[0]) ?? 'var(--s-other)';
-  const byCount = (a: TreeNode, b: TreeNode) => b.count - a.count || b.rows - a.rows || a.name.localeCompare(b.name, 'ja');
 
   /** 自身または配下に未進出の登録カテゴリーがあるか。 */
   function hasUncovered(n: TreeNode): boolean {
@@ -69,86 +85,62 @@ export function dashboardView(ctx: Ctx): View {
   }
 
   // ---- ツリー ----
+  function thumbs(n: TreeNode): string {
+    const list = productsUnder.get(n.key) ?? [];
+    if (!list.length) return '';
+    const s = ctx.store.state;
+    const shown = list.slice(0, THUMB_LIMIT);
+    const cells = shown
+      .map((p) => {
+        const media = s.productMedia[p.id];
+        const img = imageUrl(p, s.settings, s.productMedia);
+        const title = media?.label || p.code || p.id;
+        const path = d().classById.get(p.id)?.categoryPath ?? [];
+        const tip = tipAttr(title, [p.code, p.name.length > 70 ? p.name.slice(0, 70) + '…' : p.name, `分類先：${formatPath(path)}`, 'クリックで分類を編集']);
+        const fallback = h((p.code || p.id).slice(0, 12));
+        return `<button class="pthumb" data-product="${h(p.id)}" ${tip} aria-label="${h(title)}の分類を編集">${
+          img ? `<img src="${h(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(document.createTextNode(this.dataset.fb))" data-fb="${fallback}">` : fallback
+        }</button>`;
+      })
+      .join('');
+    const more = list.length >= MORE_FROM ? `<button class="pmore" data-products="${h(n.key)}" title="この階層の商品を一覧で見る">全${fmt(list.length)}件</button>` : '';
+    return `<div class="strip">${cells}</div>${more}`;
+  }
+
   function tree(): string {
-    const max = Math.max(1, ...d().index.roots.map((n) => n.count));
     const rec = (n: TreeNode): string => {
       if (!inScope(n)) return '';
       const kids = n.children.filter(inScope).sort(byCount);
       const open = ui.expanded.has(n.key);
       const q = n.registered.length ? bestQuality(n) : null;
       return (
-        `<div class="tree-row${ui.sel === n.key ? ' sel' : ''}" data-sel="${h(n.key)}" role="treeitem" aria-level="${n.depth}" ${kids.length ? `aria-expanded="${open}"` : ''}>
-          <div class="tree-name" style="padding-left:${(n.depth - 1) * 18 + 4}px">
+        `<div class="tree-row${ui.focus === n.key ? ' sel' : ''}${kids.length ? ' has-kids' : ''}" data-row="${h(n.key)}" role="treeitem" aria-level="${n.depth}" ${kids.length ? `aria-expanded="${open}"` : ''}>
+          <div class="tree-name" style="padding-left:${(n.depth - 1) * 20 + 6}px">
             ${kids.length ? `<button class="tw" data-toggle="${h(n.key)}" aria-label="${open ? '折りたたむ' : '展開する'}">${open ? '▼' : '▶'}</button>` : '<span class="tw"></span>'}
             <span class="lv">${n.depth}</span><span class="t" title="${h(formatPath(n.path))}">${h(n.name)}</span>
             ${q && q.grade !== '未' ? gradeBadge(q.grade) : ''}
           </div>
-          <div class="meter"><i style="width:${(n.count / max) * 100}%"></i></div>
-          <div class="r cnt${n.count ? '' : ' zero'}">${fmt(n.count)}</div>
-          <div class="r${n.count ? '' : ' zero'}">${n.count ? pct(n.count, total()) : '—'}</div>
           <div class="r">${fmt(n.rows)}</div>
+          <div class="r cnt${n.count ? '' : ' zero'}">${n.count ? `<a href="#products" data-products="${h(n.key)}" title="この階層の商品一覧へ">${fmt(n.count)}</a>` : '0'}</div>
+          <div class="r${n.count ? '' : ' zero'}">${n.count ? pct(n.count, total()) : '—'}</div>
+          <div class="thumbs">${thumbs(n)}</div>
         </div>` + (open ? kids.map(rec).join('') : '')
       );
     };
     const body = [...d().index.roots].sort(byCount).map(rec).join('');
     return (
-      `<div class="tree-row head"><div style="padding-left:28px">カテゴリー名</div><div></div><div class="r">自社商品</div><div class="r">構成比</div><div class="r">登録数</div></div>` +
+      `<div class="tree-row head"><div style="padding-left:34px">カテゴリー名</div><div class="r">登録数</div><div class="r">自社商品</div><div class="r">構成比</div><div>登録されている自社商品</div></div>` +
       (body || '<div class="empty">該当するカテゴリーがありません</div>')
     );
   }
 
-  // ---- ツリーマップ ----
-  function treemap(el: HTMLElement): void {
-    const node = ui.sel ? d().index.nodes.get(ui.sel) : undefined;
-    const val = (n: TreeNode) => (ui.metric === 'products' ? n.count : n.rows);
-    const whole = ui.metric === 'products' ? total() : d().coverage.registeredRows;
-    type Item = { key: string; name: string; node: TreeNode; value: number; self: boolean };
-    let items: Item[] = (node ? node.children : d().index.roots).map((n) => ({ key: n.key, name: n.name, node: n, value: val(n), self: false }));
-    if (node) {
-      const own = ui.metric === 'products' ? node.own : node.registered.length;
-      if (own > 0) items.push({ key: node.key, name: node.children.length ? `${node.name}（直下）` : node.name, node, value: own, self: true });
-    }
-    items = items.filter((i) => i.value > 0);
-    const W = el.clientWidth || 600;
-    const H = el.clientHeight || 430;
-    const rects = treemapLayout(items, W, H);
-    const unit = ui.metric === 'products' ? '商品' : '件';
-    el.innerHTML =
-      rects
-        .map((r) => {
-          const size = r.w < 46 || r.h < 30 ? 'xs' : r.w < 92 || r.h < 56 ? 'sm' : '';
-          const q = r.node.registered.length ? bestQuality(r.node).quality : '';
-          const tip = tipAttr(formatPath(r.self ? r.node.path : r.node.path), [
-            `自社商品 ${fmt(r.self ? r.node.own : r.node.count)}（構成比 ${pct(r.self ? r.node.own : r.node.count, total())}）`,
-            `Amazon登録 ${fmt(r.self ? r.node.registered.length : r.node.rows)}件`,
-            ...(q ? [`クオリティ ${q}`] : []),
-            ...(r.self || r.node.children.length === 0 ? [] : ['クリックで下の階層へ']),
-          ]);
-          return `<button class="tile ${size}" data-sel="${h(r.key)}" ${tip} style="left:${(r.x / W) * 100}%;top:${(r.y / H) * 100}%;width:${(r.w / W) * 100}%;height:${(r.h / H) * 100}%;background:color-mix(in srgb, ${color(r.node)} 20%, #fff);border-left-color:${color(r.node)}">
-            <b>${h(r.name)}</b><strong>${fmt(r.value)}<small>${unit}・${pct(r.value, whole)}</small></strong></button>`;
-        })
-        .join('') || `<div class="empty">${ui.metric === 'products' ? 'この階層に自社商品はありません' : '表示できるカテゴリーがありません'}</div>`;
-  }
-
-  function crumbs(): string {
-    const path = keyToPath(ui.sel);
-    const parts = path.map((name, i) => {
-      const key = path.slice(0, i + 1).join('\u001f');
-      return `<i>›</i><button data-sel="${h(key)}" ${i === path.length - 1 ? 'disabled' : ''}>${h(name)}</button>`;
-    });
-    const up = path.length ? `<button class="btn small" data-sel="${h(path.slice(0, -1).join('\u001f'))}">↑ 上の階層へ</button>` : '';
-    return `<button data-sel="" ${path.length ? '' : 'disabled'}>全体</button>${parts.join('')}<span class="spacer"></span>${up}`;
-  }
-
-  function selInfo(): string {
-    const node = ui.sel ? d().index.nodes.get(ui.sel) : undefined;
-    if (!node) return `<div class="note" style="margin:0">ツリーの行やツリーマップの区画を選ぶと、その階層に移動します。</div>`;
-    const q = node.registered.length ? bestQuality(node) : null;
-    return `<div class="row"><b>${h(node.name)}</b>${q ? gradeBadge(q.grade) : ''}
-      <span class="badge neutral">自社商品 ${fmt(node.count)}</span><span class="badge neutral">登録 ${fmt(node.rows)}件</span>
-      <span class="spacer"></span>
-      <button class="btn small" data-act="sel-products" ${node.count ? '' : 'disabled'}>この階層の商品を見る</button>
-      <button class="btn small" data-act="sel-categories">カテゴリー一覧で見る</button></div>`;
+  function imageHint(): string {
+    const s = ctx.store.state;
+    const withImage = s.products.filter((p) => imageUrl(p, s.settings, s.productMedia)).length;
+    if (withImage === s.products.length || !s.products.length) return '';
+    return withImage === 0
+      ? `商品画像がまだありません。<a href="#data">データ更新</a>でADcheckから取り込めます。`
+      : `画像のない商品が ${fmt(s.products.length - withImage)}件あります（商品番号で表示）。`;
   }
 
   // ---- グラフ ----
@@ -159,7 +151,7 @@ export function dashboardView(ctx: Ctx): View {
     return `<div class="bars">${top
       .map(
         (n) => `<div class="lbl" title="${h(n.name)}">${h(n.name)}</div>
-        <div class="track" data-sel="${h(n.key)}" ${tipAttr(n.name, [`自社商品 ${fmt(n.count)}（${pct(n.count, total())}）`, `Amazon登録 ${fmt(n.rows)}件`])}><i style="width:${(n.count / max) * 100}%"></i></div>
+        <div class="track" data-focus="${h(n.key)}" ${tipAttr(n.name, [`自社商品 ${fmt(n.count)}（${pct(n.count, total())}）`, `Amazon登録 ${fmt(n.rows)}件`, 'クリックでツリーを開く'])}><i style="width:${(n.count / max) * 100}%"></i></div>
         <div class="val">${fmt(n.count)} <small>${pct(n.count, total())}</small></div>`,
       )
       .join('')}</div>`;
@@ -197,57 +189,58 @@ export function dashboardView(ctx: Ctx): View {
   }
 
   // ---- 描画 ----
+  function renderTree(): void {
+    root.querySelector('#tree')!.innerHTML = tree();
+    root.querySelectorAll<HTMLElement>('[data-scope]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.scope === ui.scope)));
+  }
+
   function renderAll(): void {
     prepare();
     root.querySelector('#kpis')!.innerHTML = kpis();
-    renderTreeAndMap();
+    root.querySelector('#img-hint')!.innerHTML = imageHint();
+    renderTree();
     root.querySelector('#ch-rank')!.innerHTML = ranking();
     root.querySelector('#ch-comp')!.innerHTML = composition();
     root.querySelector('#ch-cov')!.innerHTML = coverageByGrade();
   }
 
-  function renderTreeAndMap(): void {
-    root.querySelector('#tree')!.innerHTML = tree();
-    root.querySelector('#crumbs')!.innerHTML = crumbs();
-    treemap(root.querySelector('#treemap') as HTMLElement);
-    root.querySelector('#selinfo')!.innerHTML = selInfo();
-    root.querySelectorAll<HTMLElement>('[data-scope]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.scope === ui.scope)));
-    root.querySelectorAll<HTMLElement>('[data-metric]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.metric === ui.metric)));
-  }
-
-  function select(key: string): void {
-    ui.sel = key;
-    const path = keyToPath(key);
-    for (let i = 1; i <= path.length; i++) ui.expanded.add(path.slice(0, i).join('\u001f'));
-    renderTreeAndMap();
-    root.querySelector('.tree-row.sel')?.scrollIntoView({ block: 'nearest' });
+  function toggle(key: string): void {
+    if (ui.expanded.has(key)) ui.expanded.delete(key);
+    else ui.expanded.add(key);
+    renderTree();
   }
 
   function onClick(e: MouseEvent): void {
     const t = e.target as HTMLElement;
-    const toggle = t.closest<HTMLElement>('[data-toggle]');
-    if (toggle) {
-      const k = toggle.dataset.toggle!;
-      if (ui.expanded.has(k)) ui.expanded.delete(k);
-      else ui.expanded.add(k);
-      root.querySelector('#tree')!.innerHTML = tree();
+    const product = t.closest<HTMLElement>('[data-product]');
+    if (product) {
+      const p = ctx.store.state.products.find((x) => x.id === product.dataset.product);
+      if (p) openClassificationEditor(ctx, p);
       return;
     }
-    const sel = t.closest<HTMLElement>('[data-sel]');
-    if (sel) {
-      return select(sel.dataset.sel!);
+    const products = t.closest<HTMLElement>('[data-products]');
+    if (products) {
+      e.preventDefault();
+      return ctx.go('products', { prefix: keyToPath(products.dataset.products!), status: 'all' });
+    }
+    const tw = t.closest<HTMLElement>('[data-toggle]');
+    if (tw) return toggle(tw.dataset.toggle!);
+    const row = t.closest<HTMLElement>('.tree-row.has-kids[data-row]');
+    if (row) return toggle(row.dataset.row!);
+    const focus = t.closest<HTMLElement>('[data-focus]');
+    if (focus) {
+      ui.focus = focus.dataset.focus!;
+      ui.expanded.add(ui.focus);
+      renderTree();
+      root.querySelector('.tree-row.sel')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return;
     }
     const grade = t.closest<HTMLElement>('[data-grade]');
     if (grade) return ctx.go('categories', { grades: [grade.dataset.grade as Grade], coverage: 'uncovered' });
     const scope = t.closest<HTMLElement>('[data-scope]');
     if (scope) {
       ui.scope = scope.dataset.scope as Scope;
-      return renderTreeAndMap();
-    }
-    const metric = t.closest<HTMLElement>('[data-metric]');
-    if (metric) {
-      ui.metric = metric.dataset.metric as Metric;
-      return renderTreeAndMap();
+      return renderTree();
     }
     const act = t.closest<HTMLElement>('[data-act]')?.dataset.act;
     if (!act) return;
@@ -255,17 +248,15 @@ export function dashboardView(ctx: Ctx): View {
     else if (act === 'go-review') ctx.go('products', { status: 'open' });
     else if (act === 'go-uncovered') ctx.go('categories', { coverage: 'uncovered', grades: [] });
     else if (act === 'go-covered') ctx.go('categories', { coverage: 'covered', grades: [] });
-    else if (act === 'sel-products') ctx.go('products', { prefix: keyToPath(ui.sel), status: 'all' });
-    else if (act === 'sel-categories') ctx.go('categories', { prefix: keyToPath(ui.sel), coverage: 'all', grades: [] });
     else if (act === 'expand-1') {
       ui.expanded = new Set(d().index.roots.filter(inScope).map((n) => n.key));
-      root.querySelector('#tree')!.innerHTML = tree();
+      renderTree();
     } else if (act === 'expand-all') {
       ui.expanded = new Set([...d().index.nodes.values()].filter((n) => n.children.length && inScope(n)).map((n) => n.key));
-      root.querySelector('#tree')!.innerHTML = tree();
+      renderTree();
     } else if (act === 'collapse') {
       ui.expanded.clear();
-      root.querySelector('#tree')!.innerHTML = tree();
+      renderTree();
     }
   }
 
@@ -275,39 +266,26 @@ export function dashboardView(ctx: Ctx): View {
       root.innerHTML = `
         <div class="page-head"><div><h1>ダッシュボード</h1><p>自社商品のカテゴリー分布と、Amazonカテゴリーへの進出状況</p></div></div>
         <div class="kpis" id="kpis"></div>
-        <div class="grid cols-2">
-          <section class="panel">
-            <div class="panel-head"><h2>カテゴリーツリー</h2>
-              <div class="row">
-                <div class="seg" role="group" aria-label="表示範囲">
-                  <button data-scope="active">自社商品あり</button><button data-scope="all">すべて</button><button data-scope="empty">未進出あり</button>
-                </div>
-                <button class="btn small" data-act="expand-1">第2階層まで</button>
-                <button class="btn small" data-act="expand-all">すべて展開</button>
-                <button class="btn small" data-act="collapse">折りたたむ</button>
+        <section class="panel">
+          <div class="panel-head"><h2>カテゴリーツリー</h2>
+            <div class="row">
+              <span class="note" id="img-hint" style="margin:0"></span>
+              <div class="seg" role="group" aria-label="表示範囲">
+                <button data-scope="active">自社商品あり</button><button data-scope="all">すべて</button><button data-scope="empty">未進出あり</button>
               </div>
+              <button class="btn small" data-act="expand-1">第2階層まで</button>
+              <button class="btn small" data-act="expand-all">すべて展開</button>
+              <button class="btn small" data-act="collapse">折りたたむ</button>
             </div>
-            <div class="tree" id="tree" role="tree"></div>
-          </section>
-          <section class="panel">
-            <div class="panel-head"><h2>ツリーマップ</h2>
-              <div class="seg" role="group" aria-label="面積の基準">
-                <button data-metric="products">自社商品数</button><button data-metric="rows">Amazon登録数</button>
-              </div>
-            </div>
-            <div class="crumbs" id="crumbs"></div>
-            <div class="treemap" id="treemap"></div>
-            <div class="selinfo" id="selinfo"></div>
-          </section>
-        </div>
+          </div>
+          <div class="tree" id="tree" role="tree"></div>
+        </section>
         <div class="grid cols-3" style="margin-top:14px">
           <section class="panel"><h2>カテゴリー別 商品数ランキング</h2><p class="note">第一階層ごとの自社商品数（上位12）。バーを押すとツリーで開きます。</p><div id="ch-rank"></div></section>
           <section class="panel"><h2>商品構成比</h2><p class="note">第一階層別。上位5カテゴリーとその他。</p><div id="ch-comp"></div></section>
           <section class="panel"><h2>進出済み・未進出の比較</h2><p class="note">クオリティ評価ごとのユニークカテゴリー数。</p><div id="ch-cov"></div></section>
         </div>`;
       root.addEventListener('click', onClick);
-      const ro = new ResizeObserver(() => treemap(root.querySelector('#treemap') as HTMLElement));
-      ro.observe(root.querySelector('#treemap')!);
       renderAll();
     },
     update: () => renderAll(),

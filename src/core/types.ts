@@ -96,9 +96,19 @@ export interface Candidate {
   updatedAt: string;
 }
 
+/** 商品の見た目の情報（ADcheck から取り込む）。 */
+export interface ProductMedia {
+  /** 商品画像の URL。無ければ空。 */
+  image: string;
+  /** 短い表示名。無ければ空。 */
+  label: string;
+}
+
 export interface Settings {
   /** 楽天の店舗URL名（例: my-shop）。画像と商品ページのリンクに使う。 */
   rakutenShopId: string;
+  /** ADcheck の画面 URL（?shop= 付き）。商品画像の取り込み元。 */
+  adcheckUrl: string;
 }
 
 export interface ImportInfo {
@@ -110,7 +120,7 @@ export interface ImportInfo {
 
 export interface ImportLogEntry {
   at: string;
-  kind: 'amazon' | 'rakuten' | 'restore' | 'ai-result';
+  kind: 'amazon' | 'rakuten' | 'restore' | 'ai-result' | 'media';
   fileName: string;
   summary: string;
 }
@@ -125,6 +135,8 @@ export interface AppState {
   archivedClassifications: Classification[];
   research: ResearchEntry[];
   candidates: Candidate[];
+  /** 商品管理番号 → 画像・表示名。 */
+  productMedia: Record<string, ProductMedia>;
   settings: Settings;
   imports: { amazon: ImportInfo | null; rakuten: ImportInfo | null };
   importLog: ImportLogEntry[];

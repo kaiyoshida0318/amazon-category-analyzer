@@ -4,7 +4,7 @@
  */
 import { headerIndex } from './csv';
 import type { ParseResult } from './categories';
-import type { Product, Settings } from './types';
+import type { Product, ProductMedia, Settings } from './types';
 
 /**
  * 楽天商品 CSV を商品管理番号単位にまとめる。
@@ -81,8 +81,13 @@ export function diffProducts(before: Product[], after: Product[]): ProductDiff {
   return diff;
 }
 
-/** 楽天の画像パスから表示用 URL を作る。作れなければ null。 */
-export function imageUrl(p: Product, settings: Settings): string | null {
+/**
+ * 商品画像の URL。ADcheck から取り込んだ画像を優先し、
+ * 無ければ楽天 CSV の画像パスから組み立てる。作れなければ null。
+ */
+export function imageUrl(p: Product, settings: Pick<Settings, 'rakutenShopId'>, media?: Record<string, ProductMedia>): string | null {
+  const linked = media?.[p.id]?.image;
+  if (linked && /^https?:\/\//i.test(linked)) return linked;
   const path = p.imagePath.trim();
   if (!path) return null;
   if (/^https?:\/\//i.test(path)) return path;
@@ -92,7 +97,7 @@ export function imageUrl(p: Product, settings: Settings): string | null {
 }
 
 /** 楽天の商品ページ URL。店舗URL名が未設定なら null。 */
-export function productPageUrl(p: Product, settings: Settings): string | null {
+export function productPageUrl(p: Product, settings: Pick<Settings, 'rakutenShopId'>): string | null {
   const shop = settings.rakutenShopId.trim();
   return shop ? `https://item.rakuten.co.jp/${encodeURIComponent(shop)}/${encodeURIComponent(p.id)}/` : null;
 }

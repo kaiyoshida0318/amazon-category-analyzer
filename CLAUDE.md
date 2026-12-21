@@ -68,6 +68,8 @@ npm run seed:from-html -- <参考HTML>   # 参考HTMLから data/private/seed.js
   表の行内編集（リサーチのステータス・メモ）は `store.set(..., { silent: true })` で保存する。
 - ユーザー入力や CSV 由来の文字列は必ず `h()` でエスケープしてから HTML に入れる。
 - `alert` / `confirm` は使わず、`confirmDialog()` と `toast()` を使う。
+- カテゴリーツリーは全幅。列は「カテゴリー名・登録数・自社商品・構成比・登録されている自社商品（サムネイル）」。ツリーマップと行内のバーは依頼により廃止した。
+- 商品画像は `productMedia`（ADcheck の productCache から取り込み。`src/core/media.ts`）を優先し、無ければ楽天CSVの画像パス。
 - グラフの系列色は第一階層（entity）に固定で割り当てる。順位や絞り込みで色を変えない。
 - 一覧はページ送り（50件）で描画量を抑えている。件数が増えても全件を一度に DOM に出さない。
 

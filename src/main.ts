@@ -1,5 +1,7 @@
 /** アプリの起動、左ナビゲーション、画面の切り替え。 */
 import './styles.css';
+import iconUrl from './assets/icon.png';
+import logoUrl from './assets/logo.png';
 import { statusOf } from './core/classification';
 import { hasData } from './core/state';
 import { openStorage } from './storage/storage';
@@ -34,6 +36,11 @@ async function start(): Promise<void> {
   const store = new Store(await openStorage());
   await store.load(seed);
   installTooltips();
+  const favicon = document.createElement('link');
+  favicon.rel = 'icon';
+  favicon.type = 'image/png';
+  favicon.href = iconUrl;
+  document.head.appendChild(favicon);
 
   let kv: Storage | null = null;
   try {
@@ -50,7 +57,7 @@ async function start(): Promise<void> {
     kv,
   );
 
-  app.innerHTML = `<aside class="side"><div class="brand"><b>カテゴリ分析くん</b><span>Amazon売れ筋 × 自社商品</span></div>
+  app.innerHTML = `<aside class="side"><div class="brand"><a href="#dashboard" class="logo" aria-label="カテゴリ分析くん ダッシュボードへ"><img src="${logoUrl}" alt="カテゴリ分析くん" width="556" height="191"></a><span>Amazon売れ筋 × 自社商品</span></div>
     <nav class="nav" id="nav" aria-label="メニュー"></nav><div class="sync" id="sync"></div><div class="side-foot" id="foot"></div></aside>
     <main class="main"><div class="page" id="page"></div></main>`;
   const nav = app.querySelector('#nav') as HTMLElement;

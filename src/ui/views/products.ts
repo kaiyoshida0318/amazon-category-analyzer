@@ -69,7 +69,7 @@ export function productsView(ctx: Ctx): View {
         const path = c?.categoryPath ?? null;
         const node = path ? index.nodes.get(pathKey(path)) : undefined;
         const row = node ? primaryRow(node) : undefined;
-        const img = imageUrl(p, settings);
+        const img = imageUrl(p, settings, ctx.store.state.productMedia);
         const page = productPageUrl(p, settings);
         const levels = [0, 1, 2, 3].map((i) => (path?.[i] ? `<div title="第${'一二三四'[i]}階層">${h(path[i])}</div>` : '')).join('');
         const secondary = c?.secondaryPaths.length ? `<div class="sec">副候補：${c.secondaryPaths.map((s) => h(formatPath(s))).join(' ／ ')}</div>` : '';
@@ -109,7 +109,7 @@ export function productsView(ctx: Ctx): View {
           <label class="field" style="flex:1;min-width:240px">検索<input type="search" id="p-q" value="${h(f.query)}" placeholder="商品番号・商品名・カテゴリー名"></label>
         </div>
         ${f.prefix ? `<div style="margin-top:8px"><span class="chip">階層：${h(formatPath(f.prefix))}<button data-act="clear-prefix" aria-label="階層の絞り込みを解除">×</button></span></div>` : ''}
-        ${s.settings.rakutenShopId ? '' : '<p class="note" style="margin:8px 0 0">商品画像を表示するには「データ更新」画面で楽天の店舗URL名を設定してください（商品CSVに画像パスが含まれている場合）。</p>'}
+        ${s.settings.rakutenShopId || Object.keys(s.productMedia).length ? '' : '<p class="note" style="margin:8px 0 0">商品画像を表示するには「データ更新」画面でADcheckから画像を取り込むか、楽天の店舗URL名を設定してください。</p>'}
       </section>
       <div id="p-table"></div>`;
   }

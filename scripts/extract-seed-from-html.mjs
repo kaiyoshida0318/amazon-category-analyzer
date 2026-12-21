@@ -73,7 +73,8 @@ const state = {
   archivedClassifications: [],
   research: [],
   candidates: [],
-  settings: { rakutenShopId: '' },
+  productMedia: {},
+  settings: { rakutenShopId: '', adcheckUrl: '' },
   imports: {
     amazon: { fileName: '参考HTMLから変換', importedAt: now, rows: categories.length, encoding: 'utf-8' },
     rakuten: { fileName: '参考HTMLから変換', importedAt: now, rows: products.length, encoding: 'utf-8' },

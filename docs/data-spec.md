@@ -20,7 +20,8 @@
   "archivedClassifications": [Classification],  // CSVから消えた商品の分類（商品が戻れば復元）
   "research": [ResearchEntry],
   "candidates": [Candidate],
-  "settings": { "rakutenShopId": "" },
+  "productMedia": { "<商品管理番号>": { "image": "https://…", "label": "短い商品名" } },  // ADcheckから取り込んだ画像・表示名
+  "settings": { "rakutenShopId": "", "adcheckUrl": "" },
   "imports": { "amazon": ImportInfo | null, "rakuten": ImportInfo | null },
   "importLog": [ImportLogEntry],                // 新しい順。最大50件
   "updatedAt": "2026-12-21T02:52:00.000Z"       // ISO 8601（UTC）

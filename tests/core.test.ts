@@ -303,3 +303,50 @@ describe('バックアップ・エクスポート', () => {
     expect(parseCsv(classifiedCsv(s))).toHaveLength(s.products.length + 1);
   });
 });
+
+describe('商品画像（ADcheck連携）', async () => {
+  const { extractAdcheckMedia, mergeMedia, parseAdcheckUrl } = await import('../src/core/media');
+
+  it('画面のURLからデータファイルのURLを作る', () => {
+    expect(parseAdcheckUrl('https://example.github.io/adcheck/?shop=my-shop')).toEqual({
+      shop: 'my-shop',
+      dataUrl: 'https://example.github.io/adcheck/data/my-shop/rpp_data.json',
+    });
+    expect(parseAdcheckUrl('https://example.github.io/adcheck/index.html?shop=a1')?.dataUrl).toBe('https://example.github.io/adcheck/data/a1/rpp_data.json');
+    expect(parseAdcheckUrl('https://example.github.io/adcheck/')).toBeNull();
+    expect(parseAdcheckUrl('http://example.github.io/adcheck/?shop=a')).toBeNull();
+    expect(parseAdcheckUrl('https://example.github.io/adcheck/?shop=../x')).toBeNull();
+    expect(parseAdcheckUrl('not a url')).toBeNull();
+  });
+
+  it('手動登録の画像と名前を優先し、URLでない値は捨てる', () => {
+    const media = extractAdcheckMedia({
+      productCache: {
+        'sample-001': { name: 'API名', img: 'https://thumbnail.example/a.jpg', manualImg: 'https://shop.example/manual.jpg', manualName: '時計バンド' },
+        'sample-002': { name: 'ネクタイ', img: 'https://thumbnail.example/b.jpg' },
+        'sample-003': { name: '名前だけ', img: null },
+        'sample-004': { img: 'javascript:alert(1)' },
+      },
+    });
+    expect(media['sample-001']).toEqual({ image: 'https://shop.example/manual.jpg', label: '時計バンド' });
+    expect(media['sample-002']).toEqual({ image: 'https://thumbnail.example/b.jpg', label: 'ネクタイ' });
+    expect(media['sample-003']).toEqual({ image: '', label: '名前だけ' });
+    expect(media['sample-004']).toBeUndefined();
+    expect(() => extractAdcheckMedia({})).toThrow(/productCache/);
+  });
+
+  it('現在の商品にだけ取り込み、画像は楽天CSVのパスより優先する', () => {
+    const list = products();
+    const r = mergeMedia(list, {}, { 'sample-001': { image: 'https://shop.example/1.jpg', label: '時計バンド' }, 'other-shop-item': { image: 'https://x.example/z.jpg', label: 'z' } });
+    expect(Object.keys(r.media)).toEqual(['sample-001']);
+    expect(r.withImage).toBe(1);
+    expect(r.changed).toBe(1);
+    expect(r.missing).toHaveLength(4);
+    expect(imageUrl(list[0], { rakutenShopId: 'my-shop' }, r.media)).toBe('https://shop.example/1.jpg');
+    expect(imageUrl(list[1], { rakutenShopId: 'my-shop' }, r.media)).toBe('https://image.rakuten.co.jp/my-shop/cabinet/sample/fas-01.jpg');
+    // 再取り込みで ADcheck 側から消えていても、取り込み済みの画像は残す
+    const again = mergeMedia(list, r.media, {});
+    expect(again.media['sample-001'].image).toBe('https://shop.example/1.jpg');
+    expect(again.changed).toBe(0);
+  });
+});
