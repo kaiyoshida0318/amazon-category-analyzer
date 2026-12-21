@@ -53,7 +53,7 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }
 #app { display: flex; flex-direction: column; height: 100%; }
 .top { flex: none; display: flex; align-items: center; gap: 16px; background: var(--navy); color: #d5deec; padding: 9px 22px; min-height: 60px; }
 .top .logo { display: block; flex: none; }
-.top .logo img { display: block; height: 42px; width: auto; }
+.top .logo img { display: block; height: 32px; width: auto; }
 .top .ver { flex: none; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 12px; font-weight: 700; color: var(--navy); background: #fff; border-radius: 999px; padding: 2px 11px; }
 .top .spacer { flex: 1; }
 .top-info { font-size: 12px; color: #a9b8cf; white-space: nowrap; display: flex; align-items: center; gap: 6px; }

@@ -63,7 +63,7 @@ async function start(): Promise<void> {
   // 上部の帯：左＝ロゴとバージョン、右＝データの状態・インポート・チーム共有。
   // その下：左の列＝集計（全画面共通）、右＝メニューのタブと各画面
   app.innerHTML = `<header class="top">
-      <a href="#dashboard" class="logo" aria-label="カテゴリ分析くん ダッシュボードへ"><img src="${logoUrl}" alt="カテゴリ分析くん" width="556" height="191"></a>
+      <a href="#dashboard" class="logo" aria-label="カテゴリ分析くん ダッシュボードへ"><img src="${logoUrl}" alt="カテゴリ分析くん" width="819" height="105"></a>
       <span class="ver" title="ビルド日 ${h(__BUILD_DATE__)}">v${h(__APP_VERSION__)}</span>
       <span class="spacer"></span>
       <div class="top-info" id="foot"></div>
