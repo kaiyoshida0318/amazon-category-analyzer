@@ -174,7 +174,7 @@ export function dataView(ctx: Ctx, samples: { amazon: string; rakuten: string } 
         <span class="spacer"></span>
         <button class="btn danger" data-act="sync-disconnect">このPCの接続を解除</button>
       </div>
-      <p class="note" style="margin-top:8px">保存は手動です。編集したら左下の「共有に保存」を押してください。起動時と画面に戻ったときに、共有側の更新を自動で確認します。同時に編集した場合は後から保存する人に確認が出ます（自動では混ぜ合わせません）。</p>
+      <p class="note" style="margin-top:8px">保存は手動です。編集したら右上の「共有に保存」を押してください。起動時と画面に戻ったときに、共有側の更新を自動で確認します。同時に編集した場合は後から保存する人に確認が出ます（自動では混ぜ合わせません）。</p>
       <p class="note">共有コードにはトークンが含まれます。渡す相手はメンバーだけにし、個別のメッセージで送ってください。メンバーが抜けたときはトークンを作り直します。</p>
       ${sync.error ? `<p class="note" style="color:var(--crit)">${h(sync.error)}</p>` : ''}</section>`;
   }

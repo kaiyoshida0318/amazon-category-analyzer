@@ -59,12 +59,21 @@ async function start(): Promise<void> {
     kv,
   );
 
-  app.innerHTML = `<aside class="side"><div class="brand"><a href="#dashboard" class="logo" aria-label="カテゴリ分析くん ダッシュボードへ"><img src="${logoUrl}" alt="カテゴリ分析くん" width="556" height="191"></a><span>Amazon売れ筋 × 自社商品</span><span class="ver" title="ビルド日 ${h(__BUILD_DATE__)}">ver ${h(__APP_VERSION__)}</span></div>
-    <nav class="nav" id="nav" aria-label="メニュー"></nav><div class="sync" id="sync"></div><div class="side-foot" id="foot"></div></aside>
+  // 画面上部は3つに分ける：左＝ロゴとバージョン、右＝データの状態とチーム共有、下＝集計とメニュー
+  app.innerHTML = `<header class="top">
+      <a href="#dashboard" class="logo" aria-label="カテゴリ分析くん ダッシュボードへ"><img src="${logoUrl}" alt="カテゴリ分析くん" width="556" height="191"></a>
+      <span class="ver" title="ビルド日 ${h(__BUILD_DATE__)}">v${h(__APP_VERSION__)}</span>
+      <span class="spacer"></span>
+      <div class="top-info" id="foot"></div>
+      <div class="sync" id="sync"></div>
+    </header>
+    <div class="kpis" id="gkpis"></div>
+    <nav class="tabs" id="nav" aria-label="メニュー"></nav>
     <main class="main"><div class="page" id="page"></div></main>`;
   const nav = app.querySelector('#nav') as HTMLElement;
   const foot = app.querySelector('#foot') as HTMLElement;
   const syncBox = app.querySelector('#sync') as HTMLElement;
+  const kpiBox = app.querySelector('#gkpis') as HTMLElement;
   const main = app.querySelector('.main') as HTMLElement;
 
   let current: { id: ViewId; view: View } | null = null;
@@ -94,17 +103,34 @@ async function start(): Promise<void> {
     const open = s.classifications.filter((c) => ['review', 'unclassified'].includes(statusOf(c))).length;
     nav.innerHTML = VIEWS.map(
       (v) =>
-        (v.group ? `<div class="group">${v.group}</div>` : '') +
         `<a href="#${v.id}" ${v.id === active ? 'aria-current="page"' : ''}>${v.label}${v.id === 'products' && open ? `<span class="pill" title="要確認・未分類の商品">${fmt(open)}</span>` : ''}</a>`,
     ).join('');
     const latest = [s.imports.amazon?.importedAt, s.imports.rakuten?.importedAt].filter(Boolean).sort().pop();
-    foot.innerHTML = `商品 ${fmt(s.products.length)}・カテゴリー ${fmt(s.categories.length)}行<br>データ取り込み ${h(fmtDate(latest))}`;
+    foot.innerHTML = `<span class="dot"></span>データ取り込み <b>${h(fmtDate(latest))}</b>`;
+    kpiBox.innerHTML = kpis(open);
+    kpiBox.hidden = !hasData(s);
     syncBox.innerHTML = syncPanel();
+  }
+
+  // ---- 集計（全画面共通） ----
+  function kpis(open: number): string {
+    const s = store.state;
+    const cov = store.d.coverage;
+    const cell = (label: string, value: number, sub: string, act = '', attn = false) =>
+      `<${act ? 'button' : 'div'} class="kpi${attn ? ' attn' : ''}" ${act ? `data-kpi="${act}"` : ''}><small>${label}</small><strong>${fmt(value)}</strong><span>${sub}</span></${act ? 'button' : 'div'}>`;
+    return [
+      cell('自社商品数', s.products.length, '商品管理番号単位', 'products'),
+      cell('Amazonカテゴリー登録件数', cov.registeredRows, 'CSVの登録行数'),
+      cell('ユニークカテゴリー数', cov.uniquePaths, '重複を除いた階層パス', 'all'),
+      cell('進出済みカテゴリー数', cov.covered, `全体の ${cov.uniquePaths ? ((cov.covered / cov.uniquePaths) * 100).toFixed(1) : '0.0'}%`, 'covered'),
+      cell('未進出カテゴリー数', cov.uncovered, '配下にも自社商品なし', 'uncovered'),
+      cell('分類確認が必要な商品数', open, '要確認・未分類', 'review', open > 0),
+    ].join('');
   }
 
   // ---- チーム共有（GitHub） ----
   function syncPanel(): string {
-    if (!sync.ready) return `<a href="#data" class="sync-off">チーム共有：未接続<br><small>ほかのPCと共有するには設定</small></a>`;
+    if (!sync.ready) return `<a href="#data" class="sync-off" title="ほかのPCと共有するには、データ更新で設定します">チーム共有：未接続</a>`;
     const state = sync.busy
       ? ['busy', '同期中…']
       : sync.error
@@ -114,10 +140,9 @@ async function start(): Promise<void> {
           : sync.meta.dirty
             ? ['warn', '未保存の変更あり']
             : ['ok', '共有と同じ内容'];
-    return `<div class="sync-state ${state[0]}"><i></i><b>${state[1]}</b></div>
-      <small>${sync.error ? h(sync.error) : `最終同期 ${h(fmtDate(sync.meta.lastSyncedAt))}`}</small>
-      <div class="sync-btns"><button class="${sync.meta.dirty && !sync.remoteAhead ? 'hot' : ''}" data-sync="push" ${sync.busy ? 'disabled' : ''}>共有に保存</button>
-      <button class="${sync.remoteAhead ? 'hot' : ''}" data-sync="pull" ${sync.busy ? 'disabled' : ''}>最新を読み込む</button></div>`;
+    return `<div class="sync-state ${state[0]}" title="${h(sync.error ?? `最終同期 ${fmtDate(sync.meta.lastSyncedAt)}`)}"><i></i><b>${state[1]}</b><small>${h(fmtDate(sync.meta.lastSyncedAt))}</small></div>
+      <div class="sync-btns"><button data-sync="pull" class="${sync.remoteAhead ? 'hot' : ''}" ${sync.busy ? 'disabled' : ''}>最新を読み込む</button>
+      <button data-sync="push" class="primary${sync.meta.dirty && !sync.remoteAhead ? ' hot' : ''}" ${sync.busy ? 'disabled' : ''}>共有に保存</button></div>`;
   }
 
   async function doPull(silent = false): Promise<void> {
@@ -156,6 +181,13 @@ async function start(): Promise<void> {
     sync.markDirty();
     syncBox.innerHTML = syncPanel();
   };
+
+  kpiBox.addEventListener('click', (e) => {
+    const act = (e.target as HTMLElement).closest<HTMLElement>('[data-kpi]')?.dataset.kpi;
+    if (act === 'products') ctx.go('products', { status: 'all' });
+    else if (act === 'review') ctx.go('products', { status: 'open' });
+    else if (act === 'all' || act === 'covered' || act === 'uncovered') ctx.go('categories', { coverage: act, grades: [] });
+  });
 
   syncBox.addEventListener('click', (e) => {
     const act = (e.target as HTMLElement).closest<HTMLElement>('[data-sync]')?.dataset.sync;

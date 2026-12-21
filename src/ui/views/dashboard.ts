@@ -1,6 +1,5 @@
 /** ダッシュボード：集計・カテゴリーツリー（自社商品のサムネイル付き）・グラフ。 */
 import { bestQuality, formatPath, keyToPath, pathKey, rankingLink, type TreeNode } from '../../core/categories';
-import { statusOf } from '../../core/classification';
 import { imageUrl } from '../../core/products';
 import { GRADES, type Grade, type Product } from '../../core/types';
 import type { Ctx, View } from '../context';
@@ -61,26 +60,6 @@ export function dashboardView(ctx: Ctx): View {
     return v;
   }
   const inScope = (n: TreeNode) => (ui.scope === 'all' ? true : ui.scope === 'active' ? n.count > 0 : hasUncovered(n));
-
-  // ---- KPI ----
-  function kpis(): string {
-    const s = ctx.store.state;
-    const cov = d().coverage;
-    const open = s.classifications.filter((c) => {
-      const st = statusOf(c);
-      return st === 'review' || st === 'unclassified';
-    }).length;
-    const cell = (label: string, value: number, sub: string, act = '', attn = false) =>
-      `<${act ? 'button' : 'div'} class="kpi${attn ? ' attn' : ''}" ${act ? `data-act="${act}"` : ''}><small>${label}</small><strong>${fmt(value)}</strong><span>${sub}</span></${act ? 'button' : 'div'}>`;
-    return [
-      cell('自社商品数', s.products.length, '商品管理番号単位', 'go-products'),
-      cell('Amazonカテゴリー登録件数', cov.registeredRows, 'CSVの登録行数'),
-      cell('ユニークカテゴリー数', cov.uniquePaths, '重複を除いた階層パス'),
-      cell('進出済みカテゴリー数', cov.covered, `全体の ${pct(cov.covered, cov.uniquePaths)}`, 'go-covered'),
-      cell('未進出カテゴリー数', cov.uncovered, '配下にも自社商品なし', 'go-uncovered'),
-      cell('分類確認が必要な商品数', open, '要確認・未分類', 'go-review', open > 0),
-    ].join('');
-  }
 
   // ---- ツリー ----
   function thumbs(n: TreeNode): string {
@@ -207,7 +186,6 @@ export function dashboardView(ctx: Ctx): View {
 
   function renderAll(): void {
     prepare();
-    root.querySelector('#kpis')!.innerHTML = kpis();
     root.querySelector('#img-hint')!.innerHTML = imageHint();
     renderTree();
     root.querySelector('#ch-rank')!.innerHTML = ranking();
@@ -257,11 +235,7 @@ export function dashboardView(ctx: Ctx): View {
     }
     const act = t.closest<HTMLElement>('[data-act]')?.dataset.act;
     if (!act) return;
-    if (act === 'go-products') ctx.go('products', { status: 'all' });
-    else if (act === 'go-review') ctx.go('products', { status: 'open' });
-    else if (act === 'go-uncovered') ctx.go('categories', { coverage: 'uncovered', grades: [] });
-    else if (act === 'go-covered') ctx.go('categories', { coverage: 'covered', grades: [] });
-    else if (act === 'expand-1') {
+    if (act === 'expand-1') {
       ui.expanded = new Set(d().index.roots.filter(inScope).map((n) => n.key));
       renderTree();
     } else if (act === 'expand-all') {
@@ -277,8 +251,6 @@ export function dashboardView(ctx: Ctx): View {
     mount(el) {
       root = el;
       root.innerHTML = `
-        <div class="page-head"><div><h1>ダッシュボード</h1><p>自社商品のカテゴリー分布と、Amazonカテゴリーへの進出状況</p></div></div>
-        <div class="kpis" id="kpis"></div>
         <section class="panel">
           <div class="panel-head"><h2>カテゴリーツリー</h2>
             <div class="row">
