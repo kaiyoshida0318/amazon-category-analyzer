@@ -96,7 +96,7 @@ export function candidatesView(ctx: Ctx): View {
     }
     if (t.closest('[data-act="all-ab"]')) {
       e.preventDefault();
-      return ctx.go('categories', { coverage: 'uncovered', grades: ['A', 'B'] });
+      return ctx.go('categories', { coverage: 'uncovered', grades: ['A', 'B'], level: 4 });
     }
     const id = t.closest<HTMLElement>('tr[data-id]')?.dataset.id;
     if (id && t.closest('[data-del]')) {

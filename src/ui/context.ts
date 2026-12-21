@@ -11,6 +11,8 @@ export interface NavParams {
   /** この階層パス配下に絞る。 */
   prefix?: string[];
   grades?: Grade[];
+  /** カテゴリー分析で表示する階層の深さ（1〜4）。 */
+  level?: number;
   coverage?: 'uncovered' | 'covered' | 'all';
   status?: 'all' | 'review' | 'estimated' | 'confirmed' | 'unclassified' | 'open';
 }
@@ -19,6 +21,8 @@ export interface Ctx {
   store: Store;
   sync: SyncManager;
   go(view: ViewId, params?: NavParams): void;
+  /** 画面内の絞り込みが変わったことを知らせる（左の列の「選択中」表示を更新する）。 */
+  filtersChanged(): void;
 }
 
 export interface View {

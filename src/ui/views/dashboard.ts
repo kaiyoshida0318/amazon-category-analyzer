@@ -227,7 +227,7 @@ export function dashboardView(ctx: Ctx): View {
       return;
     }
     const grade = t.closest<HTMLElement>('[data-grade]');
-    if (grade) return ctx.go('categories', { grades: [grade.dataset.grade as Grade], coverage: 'uncovered' });
+    if (grade) return ctx.go('categories', { grades: [grade.dataset.grade as Grade], coverage: 'uncovered', level: 4 });
     const scope = t.closest<HTMLElement>('[data-scope]');
     if (scope) {
       ui.scope = scope.dataset.scope as Scope;

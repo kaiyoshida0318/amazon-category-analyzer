@@ -18,6 +18,9 @@ const f = {
   size: 50,
 };
 
+/** 左の列の「選択中」表示用：いまの分類状態の絞り込み。 */
+export const productsStatus = (): NonNullable<NavParams['status']> => f.status;
+
 const SOURCE_LABEL: Record<Classification['source'], string> = { ai: 'AI', rule: '商品名ルール', genre: '楽天ジャンル', manual: '手動', none: '—' };
 
 export function productsView(ctx: Ctx): View {
@@ -151,7 +154,8 @@ export function productsView(ctx: Ctx): View {
       f.status = status.dataset.status as typeof f.status;
       f.page = 1;
       shell();
-      return renderTable();
+      renderTable();
+      return ctx.filtersChanged();
     }
     const page = t.closest<HTMLElement>('[data-page]');
     if (page) {

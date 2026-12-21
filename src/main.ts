@@ -11,11 +11,11 @@ import { confirmDialog, fmt, fmtDate, h, installTooltips, toast } from './ui/dom
 import { openImportDialog } from './ui/importer';
 import { Store } from './ui/store';
 import { candidatesView } from './ui/views/candidates';
-import { categoriesView } from './ui/views/categories';
+import { categoriesCoverage, categoriesView } from './ui/views/categories';
 import { dashboardView } from './ui/views/dashboard';
 import { dataView } from './ui/views/data';
 import { genresView } from './ui/views/genres';
-import { productsView } from './ui/views/products';
+import { productsStatus, productsView } from './ui/views/products';
 
 // data/private/seed.json があれば同梱する（.gitignore 済み。無ければ空で起動）。
 const seeds = import.meta.glob('../data/private/seed.json', { eager: true, import: 'default' });
@@ -90,6 +90,9 @@ async function start(): Promise<void> {
   const ctx: Ctx = {
     store,
     sync,
+    filtersChanged() {
+      if (current) chrome(current.id);
+    },
     go(id, params) {
       nextParams = params;
       if (location.hash === '#' + id) show(id);
@@ -115,17 +118,25 @@ async function start(): Promise<void> {
     ).join('');
     const latest = [s.imports.amazon?.importedAt, s.imports.rakuten?.importedAt].filter(Boolean).sort().pop();
     foot.innerHTML = `<span class="dot"></span>データ取り込み <b>${h(fmtDate(latest))}</b>`;
-    kpiBox.innerHTML = kpis(open);
+    kpiBox.innerHTML = kpis(open, active);
     kpiBox.hidden = !hasData(s);
     syncBox.innerHTML = syncPanel();
   }
 
   // ---- 集計（全画面共通） ----
-  function kpis(open: number): string {
+  /** いま表示している一覧に対応する集計項目（無ければ空）。 */
+  function activeKpi(view: ViewId): string {
+    if (view === 'categories') return categoriesCoverage();
+    if (view === 'products') return productsStatus() === 'all' ? 'products' : productsStatus() === 'open' ? 'review' : '';
+    return '';
+  }
+
+  function kpis(open: number, view: ViewId): string {
     const s = store.state;
     const cov = store.d.coverage;
-    const cell = (label: string, value: number, sub: string, act = '', attn = false) =>
-      `<${act ? 'button' : 'div'} class="kpi${attn ? ' attn' : ''}" ${act ? `data-kpi="${act}"` : ''}><small>${label}</small><strong>${fmt(value)}</strong><span>${sub}</span></${act ? 'button' : 'div'}>`;
+    const active = activeKpi(view);
+    const cell = (label: string, value: number, sub: string, act: string, attn = false) =>
+      `<button class="kpi${attn ? ' attn' : ''}${act === active ? ' on' : ''}" data-kpi="${act}" ${act === active ? 'aria-current="true"' : ''}><small>${label}${act === active ? '<i>表示中</i>' : ''}</small><strong>${fmt(value)}</strong><span>${sub}</span></button>`;
     // 押すと一覧に移動できる項目だけを、カテゴリー → 商品の順に並べる
     return [
       cell('ユニークカテゴリー数', cov.uniquePaths, '重複を除いた階層パス', 'all'),
@@ -196,7 +207,7 @@ async function start(): Promise<void> {
     const act = (e.target as HTMLElement).closest<HTMLElement>('[data-kpi]')?.dataset.kpi;
     if (act === 'products') ctx.go('products', { status: 'all' });
     else if (act === 'review') ctx.go('products', { status: 'open' });
-    else if (act === 'all' || act === 'covered' || act === 'uncovered') ctx.go('categories', { coverage: act, grades: [] });
+    else if (act === 'all' || act === 'covered' || act === 'uncovered') ctx.go('categories', { coverage: act, grades: [], level: 1 });
   });
 
   syncBox.addEventListener('click', (e) => {
@@ -223,9 +234,10 @@ async function start(): Promise<void> {
     main.scrollTop = 0;
     const view = factories[id]();
     current = { id, view };
-    chrome(id);
     view.mount(page, nextParams);
     nextParams = undefined;
+    // 絞り込みが決まってから描く（左の列の「表示中」に反映するため）
+    chrome(id);
   }
 
   const route = (): ViewId => {

@@ -3,7 +3,7 @@
  * カテゴリー（階層パス）ごとのリサーチステータスとメモ、
  * および「次にどのカテゴリーを調べるか」の優先順位付けを担当する。
  */
-import { bestQuality, pathKey, primaryRow, type CategoryIndex, type TreeNode } from './categories';
+import { bestQuality, pathKey, primaryRow, rankingLink, type CategoryIndex, type TreeNode } from './categories';
 import type { Grade, ResearchEntry, ResearchStatus } from './types';
 
 export function researchMap(entries: ResearchEntry[]): Map<string, ResearchEntry> {
@@ -41,6 +41,8 @@ export interface CategoryRow {
   id: number;
   status: ResearchStatus;
   memo: string;
+  /** CSV に行がある階層か（false は、配下にだけ行がある上位階層）。 */
+  registered: boolean;
 }
 
 export function buildCategoryRows(index: CategoryIndex, research: ResearchEntry[]): CategoryRow[] {
@@ -60,6 +62,33 @@ export function buildCategoryRows(index: CategoryIndex, research: ResearchEntry[
       id: row.id,
       status: entry?.status ?? '未着手',
       memo: entry?.memo ?? '',
+      registered: true,
+    };
+  });
+}
+
+/**
+ * ツリーの全階層を行にする（CSV に行がない上位階層も含む）。
+ * カテゴリー分析で「第1階層まで」のように上から順に見るための一覧。
+ */
+export function buildNodeRows(index: CategoryIndex, research: ResearchEntry[]): CategoryRow[] {
+  const r = researchMap(research);
+  return [...index.nodes.values()].map((node) => {
+    const registered = node.registered.length > 0;
+    const q = registered ? bestQuality(node) : { quality: '', grade: '未' as Grade };
+    const entry = r.get(node.key);
+    return {
+      node,
+      path: node.path,
+      count: node.count,
+      covered: node.count > 0,
+      quality: q.quality,
+      grade: q.grade,
+      url: rankingLink(node)?.url ?? '',
+      id: primaryRow(node)?.id ?? 0,
+      status: entry?.status ?? '未着手',
+      memo: entry?.memo ?? '',
+      registered,
     };
   });
 }
