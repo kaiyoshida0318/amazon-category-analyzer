@@ -11,7 +11,8 @@ import {
 } from '../../core/classification';
 import { decodeBytes, parseCsv, toCsv } from '../../core/csv';
 import { parseRakutenCsv } from '../../core/products';
-import { classifiedCsv, classifiedJson, emptyState, normalizeState, serializeState, withLog } from '../../core/state';
+import { classifiedCsv, classifiedJson, emptyState, hasData, normalizeState, serializeState, withLog } from '../../core/state';
+import { buildShareCode, parseShareCode } from '../../sync/github';
 import type { AppState, Category, ImportInfo } from '../../core/types';
 import type { Ctx, View } from '../context';
 import { confirmDialog, download, fmt, fmtDate, h, readFileBytes, stamp, toast } from '../dom';
@@ -124,6 +125,78 @@ export function dataView(ctx: Ctx, samples: { amazon: string; rakuten: string } 
       <div class="row"><button class="btn primary" data-act="apply">この内容で反映する</button><button class="btn" data-act="cancel">取り消す</button></div></div>`;
   }
 
+  function syncSection(): string {
+    const sync = ctx.sync;
+    if (!sync.ready) {
+      return `<section class="panel" id="sync-panel"><h2>チームで共有する（GitHub）</h2>
+        <p class="note">データを非公開（Private）のGitHubリポジトリに保存し、ほかのPCやメンバーと同じ内容を見られるようにします。管理者から共有コードをもらった人は、それを貼り付けるだけで接続できます。</p>
+        <div class="filters">
+          <label class="field" style="flex:2;min-width:260px">データ用リポジトリ、または共有コード
+            <input type="text" id="sync-repo" placeholder="ユーザー名/リポジトリ名　または　共有コード" autocomplete="off" spellcheck="false"></label>
+          <label class="field" style="flex:2;min-width:260px">GitHubトークン（共有コードを貼った場合は空欄）
+            <input type="password" id="sync-token" placeholder="github_pat_…" autocomplete="off"></label>
+          <button class="btn primary" data-act="sync-connect" ${sync.busy ? 'disabled' : ''}>接続する</button>
+        </div>
+        <details style="margin-top:10px"><summary class="note" style="cursor:pointer;margin:0">はじめて設定する管理者向けの手順</summary>
+          <ol class="steps">
+            <li>GitHubで<b>データ専用のリポジトリ</b>を新しく作る。必ず <b>Private</b> にし、「Add a README file」にチェックを入れる（例：<code>category-bunseki-data</code>）。アプリ本体のリポジトリとは別にします。</li>
+            <li>GitHub右上のアイコン → Settings → Developer settings → Personal access tokens → Fine-grained tokens →「Generate new token」。</li>
+            <li>Repository access は「Only select repositories」で手順1のリポジトリだけを選ぶ。Permissions の <b>Contents</b> を <b>Read and write</b> にする。</li>
+            <li>表示されたトークン（<code>github_pat_…</code>）をコピーし、上の欄にリポジトリ名と一緒に入れて「接続する」。</li>
+            <li>接続後に表示される<b>共有コード</b>をメンバーに渡す。</li>
+          </ol></details>
+        ${sync.error ? `<p class="note" style="color:var(--crit);margin-top:8px">${h(sync.error)}</p>` : ''}</section>`;
+    }
+    const c = sync.config!;
+    const masked = c.token.slice(0, 11) + '…' + c.token.slice(-4);
+    return `<section class="panel" id="sync-panel"><div class="panel-head"><h2>チームで共有する（GitHub）</h2><span class="badge confirmed">接続中</span></div>
+      <dl class="info">
+        <dt>保存先</dt><dd>${h(c.repo)}（${h(c.path)}）</dd>
+        <dt>トークン</dt><dd>${h(masked)}</dd>
+        <dt>最終同期</dt><dd>${fmtDate(sync.meta.lastSyncedAt)}${sync.meta.dirty ? '　<span class="badge review">未保存の変更あり</span>' : ''}${sync.remoteAhead ? '　<span class="badge review">共有側に新しい更新あり</span>' : ''}</dd>
+      </dl>
+      <div class="row" style="margin-top:10px">
+        <button class="btn primary" data-act="sync-push" ${sync.busy ? 'disabled' : ''}>共有に保存</button>
+        <button class="btn" data-act="sync-pull" ${sync.busy ? 'disabled' : ''}>最新を読み込む</button>
+        <button class="btn" data-act="sync-copy">共有コードをコピー</button>
+        <span class="spacer"></span>
+        <button class="btn danger" data-act="sync-disconnect">このPCの接続を解除</button>
+      </div>
+      <p class="note" style="margin-top:8px">保存は手動です。編集したら左下の「共有に保存」を押してください。起動時と画面に戻ったときに、共有側の更新を自動で確認します。同時に編集した場合は後から保存する人に確認が出ます（自動では混ぜ合わせません）。</p>
+      <p class="note">共有コードにはトークンが含まれます。渡す相手はメンバーだけにし、個別のメッセージで送ってください。メンバーが抜けたときはトークンを作り直します。</p>
+      ${sync.error ? `<p class="note" style="color:var(--crit)">${h(sync.error)}</p>` : ''}</section>`;
+  }
+
+  async function connectSync(): Promise<void> {
+    let repo = (root.querySelector('#sync-repo') as HTMLInputElement).value.trim();
+    let token = (root.querySelector('#sync-token') as HTMLInputElement).value.trim();
+    const code = parseShareCode(repo) ?? parseShareCode(token);
+    if (code) ({ repo, token } = code);
+    repo = repo.replace(/^https?:\/\/github\.com\//i, '').replace(/\/$/, '');
+    try {
+      await ctx.sync.connect({ repo, token });
+      if (!hasData(st())) {
+        const r = await ctx.sync.pull({ force: true });
+        toast(r === 'updated' ? '接続しました。共有データを読み込みました' : '接続しました。共有にはまだデータがありません');
+        if (r === 'updated') ctx.go('dashboard');
+        return;
+      }
+      const r = await ctx.sync.pull();
+      if (r === 'empty') {
+        await ctx.sync.push();
+        toast('接続しました。このPCのデータを共有に保存しました');
+      } else if (r === 'conflict') {
+        const ok = await confirmDialog('共有にはすでにデータがあります', '共有データを読み込むと、このPCのデータは置き換わります（「直前の取り込みを取り消す」で1回だけ戻せます）。このPCのデータを残す場合はキャンセルし、内容を確認してから「共有に保存」で上書きしてください。', '共有データを読み込む');
+        if (ok) {
+          await ctx.sync.pull({ force: true });
+          toast('接続しました。共有データを読み込みました');
+        } else toast('接続しました。共有データはまだ読み込んでいません');
+      } else toast('接続しました');
+    } catch (e) {
+      toast((e as Error).message, 'err');
+    }
+  }
+
   function render(): void {
     const s = st();
     const open = s.classifications.filter((c) => ['review', 'unclassified'].includes(statusOf(c)));
@@ -135,10 +208,11 @@ export function dataView(ctx: Ctx, samples: { amazon: string; rakuten: string } 
         <div class="row"><input type="file" accept=".csv,text/csv" data-file="${kind}" id="file-${kind}" aria-label="${title}を選択"></div>
         <dl class="info"><dt>現在</dt><dd>${info(s.imports[kind], kind === 'amazon' ? '行' : '商品')}</dd></dl></div>`;
     root.innerHTML = `
-      <div class="page-head"><div><h1>データ更新</h1><p>CSVの差し替え、分類データの入出力、バックアップ。データはこのブラウザ内に保存され、外部には送信されません</p></div></div>
+      <div class="page-head"><div><h1>データ更新</h1><p>チーム共有、CSVの差し替え、分類データの入出力、バックアップ。データはこのブラウザ内に保存されます。チーム共有を設定した場合だけ、指定したGitHubリポジトリに保存されます</p></div></div>
       ${ctx.store.storage.mode === 'memory' ? '<section class="panel" style="border-left:4px solid #f2a600;margin-bottom:12px"><b>このブラウザでは保存領域が使えません。</b> 画面を閉じると変更が失われるため、作業後に必ずバックアップを保存してください。</section>' : ''}
       ${ctx.store.saveError ? `<section class="panel" style="border-left:4px solid var(--crit);margin-bottom:12px"><b>保存に失敗しました。</b> ${h(ctx.store.saveError)}　バックアップを保存してください。</section>` : ''}
       <div class="stack">
+        ${syncSection()}
         <section class="panel"><div class="panel-head"><h2>CSVを更新する</h2>
             ${ctx.store.hasUndo ? '<button class="btn small" data-act="undo">直前の取り込みを取り消す</button>' : ''}</div>
           <p class="note">ファイルを選ぶと更新前後の差分を表示します。内容を確認してから反映できます。Shift-JIS / CP932 / UTF-8 は自動判定します。</p>
@@ -229,6 +303,26 @@ export function dataView(ctx: Ctx, samples: { amazon: string; rakuten: string } 
     if (!act) return;
     const s = st();
     switch (act) {
+      case 'sync-connect':
+        return connectSync();
+      case 'sync-push':
+        return void document.querySelector<HTMLElement>('#sync [data-sync="push"]')?.click();
+      case 'sync-pull':
+        return void document.querySelector<HTMLElement>('#sync [data-sync="pull"]')?.click();
+      case 'sync-copy':
+        try {
+          await navigator.clipboard.writeText(buildShareCode(ctx.sync.config!));
+          toast('共有コードをコピーしました。メンバーだけに個別で渡してください');
+        } catch {
+          toast('コピーできませんでした。ブラウザの設定を確認してください', 'err');
+        }
+        return;
+      case 'sync-disconnect':
+        if (await confirmDialog('このPCの接続を解除', 'このPCからトークンを消します。データはこのPCにも共有にも残ります。', '解除する')) {
+          ctx.sync.disconnect();
+          toast('接続を解除しました');
+        }
+        return;
       case 'apply':
         return applyPending();
       case 'cancel':

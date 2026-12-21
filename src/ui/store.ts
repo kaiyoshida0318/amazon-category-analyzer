@@ -25,6 +25,8 @@ export class Store {
   private derived: Derived | null = null;
   private listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** このブラウザでデータが変わったときに呼ばれる（共有からの読み込みでは呼ばれない）。 */
+  onLocalChange: (() => void) | null = null;
 
   constructor(readonly storage: KeyValueStore) {}
 
@@ -66,8 +68,9 @@ export class Store {
    * 状態を更新する。
    * silent: 画面を描き直さない（表の中の入力欄を編集中にフォーカスを失わないため）。
    * checkpoint: 更新前の状態を「元に戻す」用に保存する（CSV 取り込み・復元の前）。
+   * fromSync: 共有データの読み込みによる更新（未保存の変更として数えない）。
    */
-  set(next: AppState, opts: { silent?: boolean; checkpoint?: boolean } = {}): void {
+  set(next: AppState, opts: { silent?: boolean; checkpoint?: boolean; fromSync?: boolean } = {}): void {
     if (opts.checkpoint) {
       void this.storage.set(KEY_PREV, JSON.stringify(this.state)).catch(() => undefined);
       this.hasUndo = true;
@@ -75,6 +78,7 @@ export class Store {
     this.state = { ...next, updatedAt: new Date().toISOString() };
     this.derived = null;
     this.persist();
+    if (!opts.fromSync) this.onLocalChange?.();
     if (!opts.silent) this.emit();
   }
 
@@ -86,6 +90,7 @@ export class Store {
     await this.storage.remove(KEY_PREV);
     this.hasUndo = false;
     this.persist();
+    this.onLocalChange?.();
     this.emit();
     return true;
   }

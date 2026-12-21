@@ -33,6 +33,11 @@
 - 欠けている項目は初期値で補う。
 - `classifications` に無い商品には「未分類」のレコードを補い、商品と分類を必ず1対1にする。
 
+### チーム共有ファイル
+
+チーム共有を使う場合、データ専用の Private リポジトリの `state.json` に、この `AppState` をそのまま（整形なしのJSONで）保存します。
+接続設定（リポジトリ名・トークン）は `AppState` に含まれず、各ブラウザの localStorage（`aca-sync-config`）にだけあります。
+
 ## 2. Category（AmazonカテゴリーCSVの1行）
 
 | 項目 | 型 | 内容 |

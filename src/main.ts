@@ -3,8 +3,9 @@ import './styles.css';
 import { statusOf } from './core/classification';
 import { hasData } from './core/state';
 import { openStorage } from './storage/storage';
+import { SyncManager } from './sync/manager';
 import type { Ctx, NavParams, View, ViewId } from './ui/context';
-import { fmt, fmtDate, h, installTooltips } from './ui/dom';
+import { confirmDialog, fmt, fmtDate, h, installTooltips, toast } from './ui/dom';
 import { Store } from './ui/store';
 import { candidatesView } from './ui/views/candidates';
 import { categoriesView } from './ui/views/categories';
@@ -34,11 +35,27 @@ async function start(): Promise<void> {
   await store.load(seed);
   installTooltips();
 
-  app.innerHTML = `<aside class="side"><div class="brand"><b>カテゴリー分析</b><span>Amazon売れ筋 × 自社商品</span></div>
-    <nav class="nav" id="nav" aria-label="メニュー"></nav><div class="side-foot" id="foot"></div></aside>
+  let kv: Storage | null = null;
+  try {
+    kv = window.localStorage;
+  } catch {
+    kv = null;
+  }
+  const sync = new SyncManager(
+    {
+      getState: () => store.state,
+      replaceState: (next) => store.set(next, { checkpoint: true, fromSync: true }),
+      notify: () => store.emit(),
+    },
+    kv,
+  );
+
+  app.innerHTML = `<aside class="side"><div class="brand"><b>カテゴリ分析くん</b><span>Amazon売れ筋 × 自社商品</span></div>
+    <nav class="nav" id="nav" aria-label="メニュー"></nav><div class="sync" id="sync"></div><div class="side-foot" id="foot"></div></aside>
     <main class="main"><div class="page" id="page"></div></main>`;
   const nav = app.querySelector('#nav') as HTMLElement;
   const foot = app.querySelector('#foot') as HTMLElement;
+  const syncBox = app.querySelector('#sync') as HTMLElement;
   const main = app.querySelector('.main') as HTMLElement;
 
   let current: { id: ViewId; view: View } | null = null;
@@ -46,6 +63,7 @@ async function start(): Promise<void> {
 
   const ctx: Ctx = {
     store,
+    sync,
     go(id, params) {
       nextParams = params;
       if (location.hash === '#' + id) show(id);
@@ -71,7 +89,77 @@ async function start(): Promise<void> {
     ).join('');
     const latest = [s.imports.amazon?.importedAt, s.imports.rakuten?.importedAt].filter(Boolean).sort().pop();
     foot.innerHTML = `商品 ${fmt(s.products.length)}・カテゴリー ${fmt(s.categories.length)}行<br>データ取り込み ${h(fmtDate(latest))}`;
+    syncBox.innerHTML = syncPanel();
   }
+
+  // ---- チーム共有（GitHub） ----
+  function syncPanel(): string {
+    if (!sync.ready) return `<a href="#data" class="sync-off">チーム共有：未接続<br><small>ほかのPCと共有するには設定</small></a>`;
+    const state = sync.busy
+      ? ['busy', '同期中…']
+      : sync.error
+        ? ['err', '同期エラー']
+        : sync.remoteAhead
+          ? ['warn', '共有側に新しい更新あり']
+          : sync.meta.dirty
+            ? ['warn', '未保存の変更あり']
+            : ['ok', '共有と同じ内容'];
+    return `<div class="sync-state ${state[0]}"><i></i><b>${state[1]}</b></div>
+      <small>${sync.error ? h(sync.error) : `最終同期 ${h(fmtDate(sync.meta.lastSyncedAt))}`}</small>
+      <div class="sync-btns"><button class="${sync.meta.dirty && !sync.remoteAhead ? 'hot' : ''}" data-sync="push" ${sync.busy ? 'disabled' : ''}>共有に保存</button>
+      <button class="${sync.remoteAhead ? 'hot' : ''}" data-sync="pull" ${sync.busy ? 'disabled' : ''}>最新を読み込む</button></div>`;
+  }
+
+  async function doPull(silent = false): Promise<void> {
+    try {
+      let r = await sync.pull();
+      if (r === 'conflict') {
+        if (silent) return toast('共有データが更新されています。このPCに未保存の変更があるため、まだ読み込んでいません', 'err');
+        const ok = await confirmDialog('共有データが更新されています', 'このPCには共有に保存していない変更があります。最新を読み込むと、その変更は共有データで置き換わります（「直前の取り込みを取り消す」で1回だけ戻せます）。', '最新を読み込む', true);
+        if (!ok) return;
+        r = await sync.pull({ force: true });
+      }
+      if (r === 'updated') toast('共有の最新データを読み込みました');
+      else if (r === 'same' && !silent) toast('すでに最新です');
+      else if (r === 'empty' && !silent) toast('共有にはまだデータがありません。「共有に保存」で最初の保存をしてください');
+    } catch (e) {
+      toast((e as Error).message, 'err');
+    }
+  }
+
+  async function doPush(): Promise<void> {
+    try {
+      let r = await sync.push();
+      if (r === 'conflict') {
+        const ok = await confirmDialog('ほかの人が先に保存しています', '共有データが、このPCで最後に読み込んだあとに更新されています。このまま保存すると相手の変更が消えます。相手の変更を残すには、キャンセルして「最新を読み込む」を押してください。', 'このPCの内容で上書きする', true);
+        if (!ok) return;
+        r = await sync.push({ force: true });
+      }
+      if (r === 'saved') toast('共有に保存しました');
+    } catch (e) {
+      toast((e as Error).message, 'err');
+    }
+  }
+
+  // 行内編集（画面を描き直さない保存）でも、サイドバーの「未保存」表示はすぐ更新する
+  store.onLocalChange = () => {
+    sync.markDirty();
+    syncBox.innerHTML = syncPanel();
+  };
+
+  syncBox.addEventListener('click', (e) => {
+    const act = (e.target as HTMLElement).closest<HTMLElement>('[data-sync]')?.dataset.sync;
+    if (act === 'push') void doPush();
+    else if (act === 'pull') void doPull();
+  });
+  // 起動時と、しばらく離れて戻ってきたときに共有の更新を確認する
+  let lastCheck = 0;
+  const autoCheck = () => {
+    if (!sync.ready || sync.busy || Date.now() - lastCheck < 120_000) return;
+    lastCheck = Date.now();
+    void doPull(true);
+  };
+  window.addEventListener('focus', autoCheck);
 
   function show(requested: ViewId): void {
     // データが無いうちは取り込み画面だけを開く
@@ -101,6 +189,7 @@ async function start(): Promise<void> {
     current.view.update();
   });
   show(route());
+  autoCheck();
 }
 
 void start();

@@ -1,4 +1,5 @@
 import type { Grade } from '../core/types';
+import type { SyncManager } from '../sync/manager';
 import type { Store } from './store';
 
 export type ViewId = 'dashboard' | 'categories' | 'products' | 'candidates' | 'data';
@@ -14,6 +15,7 @@ export interface NavParams {
 
 export interface Ctx {
   store: Store;
+  sync: SyncManager;
   go(view: ViewId, params?: NavParams): void;
 }
 
