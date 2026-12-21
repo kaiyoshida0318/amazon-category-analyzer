@@ -120,7 +120,7 @@ textarea { width: 100%; resize: vertical; }
 /* ---- KPI（全画面共通。左の列に縦に並べ、横線で区切る） ---- */
 .shell { flex: 1; min-height: 0; display: flex; }
 .content { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.kpis { flex: none; width: 204px; display: flex; flex-direction: column; background: var(--surface); border-right: 1px solid var(--line); overflow-y: auto; }
+.kpis { flex: none; width: 216px; display: flex; flex-direction: column; background: var(--surface); border-right: 1px solid var(--line); overflow-y: auto; }
 .kpis[hidden] { display: none; }
 .kpi { background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 13px 18px 12px; text-align: left; cursor: default; min-width: 0; }
 button.kpi { cursor: pointer; }
@@ -130,9 +130,16 @@ button.kpi:hover { background: var(--surface-2); }
 .kpi span { display: block; font-size: 11px; color: var(--faint); }
 .kpi.attn { box-shadow: inset 4px 0 0 #f2a600; }
 /* 選択中：色を反転し、「表示中」の印を付ける */
+/* 上のネイビーの帯とつながって見えないよう、列の上に余白を取り、選択中は角丸の枠として内側に置く */
+.kpis { padding-top: 10px; }
 .kpi.on, button.kpi.on:hover { background: var(--navy); }
+.kpi.on { margin: 6px 6px; padding: 9px 12px 8px; border-radius: 9px; border-bottom-color: transparent; box-shadow: 0 2px 6px #0a153033; }
+.kpi.on + .kpi { border-top: 1px solid var(--line); }
+.kpi.on:first-child { border-top-color: transparent; }
+.kpi.on.attn { box-shadow: inset 4px 0 0 #f2a600, 0 2px 6px #0a153033; }
 .kpi.on small { color: #c9d5e8; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.kpi.on small i { font-style: normal; font-size: 10px; font-weight: 700; background: #fff; color: var(--navy); border-radius: 999px; padding: 0 7px; line-height: 1.6; }
+.kpi.on small { white-space: nowrap; }
+.kpi.on small i { flex: none; white-space: nowrap; font-style: normal; font-size: 10px; font-weight: 700; background: #fff; color: var(--navy); border-radius: 999px; padding: 0 7px; line-height: 1.6; }
 .kpi.on strong { color: #fff; }
 .kpi.on span { color: #a9b8cf; }
 
@@ -308,3 +315,6 @@ td.lv.anc { color: #a5afbf; }
 td.lv.self { font-weight: 600; color: var(--ink); }
 tr.d1 td.lv.self { font-weight: 800; }
 tr.d1 > td { border-top: 1px solid var(--line); }
+td.lv .opener { border: 1px solid #c5cfdd; background: var(--surface); color: var(--accent); border-radius: 10px; padding: 1px 9px; font-size: 11.5px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+td.lv .opener:hover { background: var(--accent-soft); border-color: var(--s1); }
+td.lv .opener[aria-expanded='true'] { background: var(--navy); border-color: var(--navy); color: #fff; }

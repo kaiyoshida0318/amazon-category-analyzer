@@ -15,6 +15,8 @@ const f = {
   level1: '',
   /** 第何階層まで表示するか。最初は第1階層だけ。 */
   level: 1,
+  /** 行の「開く」で個別に開いているカテゴリー（階層パスのキー）。 */
+  open: new Set<string>(),
   status: '' as '' | ResearchStatus,
   minCount: '',
   query: '',
@@ -39,6 +41,7 @@ export function categoriesView(ctx: Ctx): View {
     if (p.coverage) f.coverage = p.coverage;
     if (p.grades) f.grades = new Set(p.grades);
     if (p.level) f.level = Math.min(4, Math.max(1, p.level));
+    f.open.clear();
     f.prefix = p.prefix?.length ? p.prefix : null;
     f.quality = '';
     f.level1 = '';
@@ -51,12 +54,23 @@ export function categoriesView(ctx: Ctx): View {
   let allRows: CategoryRow[] = [];
   let summary = { total: 0, registered: 0 };
 
+  /** 表示する階層までの行と、「開く」で開いた親の直下の行を出す。 */
+  function visible(r: CategoryRow): boolean {
+    if (r.path.length <= f.level) return true;
+    const parent = r.path.slice(0, -1);
+    if (!f.open.has(pathKey(parent))) return false;
+    for (let d = parent.length - 1; d > f.level - 1 && d >= 1; d--) {
+      if (!f.open.has(pathKey(r.path.slice(0, d)))) return false;
+    }
+    return true;
+  }
+
   function filtered(): CategoryRow[] {
     const match = makeMatcher(f.query);
     const min = f.minCount === '' ? null : Number(f.minCount);
     const prefixKey = f.prefix ? pathKey(f.prefix) : null;
     const rows = allRows.filter((r) => {
-      if (r.path.length > f.level) return false;
+      if (!visible(r)) return false;
       if (f.coverage === 'uncovered' && r.covered) return false;
       if (f.coverage === 'covered' && !r.covered) return false;
       if (f.grades.size && !(r.registered && f.grades.has(r.grade))) return false;
@@ -102,7 +116,16 @@ export function categoriesView(ctx: Ctx): View {
       `<th class="${cls}" aria-sort="${f.sort === key ? (f.dir > 0 ? 'ascending' : 'descending') : 'none'}"><button data-sort="${key}">${label}${f.sort === key ? (f.dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`;
     // 自分の階層名は濃く、上位の階層名は薄く出す（どの階層の行かが分かるように）
     const lv = (r: CategoryRow, i: number) =>
-      r.path[i] ? `<td class="lv${i === r.path.length - 1 ? ' self' : ' anc'}" title="${h(r.path[i])}">${h(r.path[i])}</td>` : '<td class="lv dim"></td>';
+      r.path[i]
+        ? `<td class="lv${i === r.path.length - 1 ? ' self' : ' anc'}" title="${h(r.path[i])}">${h(r.path[i])}</td>`
+        : i === r.path.length && r.node.children.length && r.path.length >= f.level
+          ? opener(r)
+          : '<td class="lv dim"></td>';
+    // 自分の名前のすぐ右（＝1つ下の階層の列）に、下の階層を開くボタンを置く
+    const opener = (r: CategoryRow) => {
+      const isOpen = f.open.has(r.node.key);
+      return `<td class="lv"><button class="opener" data-open="${h(r.node.key)}" aria-expanded="${isOpen}" title="「${h(r.node.name)}」の下の階層を${isOpen ? '閉じる' : 'この場で開く'}">${isOpen ? '▼ 閉じる' : `▶ 開く（${fmt(r.node.children.length)}）`}</button></td>`;
+    };
     const body = rows
       .map(
         (r) => `<tr data-key="${h(r.node.key)}" class="d${r.path.length}${r.covered ? ' covered' : ''}">
@@ -117,7 +140,7 @@ export function categoriesView(ctx: Ctx): View {
         </tr>`,
       )
       .join('');
-    return `<p class="note" id="c-summary" style="margin:0 0 8px">第${f.level}階層まで：<b class="num">${fmt(summary.total)}</b>件（CSVに行があるカテゴリー <b class="num" data-reg>${fmt(summary.registered)}</b>件${summary.total - summary.registered ? `・配下にだけ行がある上位階層 ${fmt(summary.total - summary.registered)}件` : ''}）</p>
+    return `<p class="note" id="c-summary" style="margin:0 0 8px">第${f.level}階層まで${f.open.size ? '＋個別に開いた階層' : ''}：<b class="num">${fmt(summary.total)}</b>件（CSVに行があるカテゴリー <b class="num" data-reg>${fmt(summary.registered)}</b>件${summary.total - summary.registered ? `・配下にだけ行がある上位階層 ${fmt(summary.total - summary.registered)}件` : ''}）</p>
       <div class="table-wrap"><table>
       <thead><tr>${th('covered', '進出')}${th('path', '第一階層')}<th>第二階層</th><th>第三階層</th><th>第四階層</th>${th('count', '自社商品数', 'r')}${th('rows', '配下の登録数', 'r')}${th('grade', 'クオリティ')}<th>Amazon売れ筋</th>${th('status', 'リサーチ')}<th>メモ</th></tr></thead>
       <tbody>${body}</tbody></table>${current.length ? '' : '<div class="empty">条件に合うカテゴリーがありません。絞り込みを緩めてください。</div>'}</div>${pager(current.length, f.page, f.size)}`;
@@ -185,6 +208,15 @@ export function categoriesView(ctx: Ctx): View {
       e.preventDefault();
       return ctx.go('products', { prefix: prod.dataset.products!.split('\u001f'), status: 'all' });
     }
+    const opener = t.closest<HTMLElement>('[data-open]');
+    if (opener) {
+      // その行の下の階層だけを、その場で開閉する（ページ位置はそのまま）
+      const key = opener.dataset.open!;
+      if (f.open.has(key)) {
+        for (const k of [...f.open]) if (k === key || k.startsWith(key + '\u001f')) f.open.delete(k);
+      } else f.open.add(key);
+      return renderTable();
+    }
     const level = t.closest<HTMLElement>('[data-level]');
     const drill = t.closest<HTMLElement>('[data-drill]');
     if (drill) {
@@ -192,7 +224,10 @@ export function categoriesView(ctx: Ctx): View {
       e.preventDefault();
       f.prefix = drill.dataset.drill!.split('\u001f');
       f.level = Math.min(4, Math.max(f.level, f.prefix.length + 1));
-    } else if (level) f.level = Number(level.dataset.level);
+    } else if (level) {
+      f.level = Number(level.dataset.level);
+      f.open.clear();
+    }
     else if (cov) f.coverage = cov.dataset.cov as typeof f.coverage;
     else if (g) {
       const grade = g.dataset.g as Grade;
