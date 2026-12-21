@@ -59,11 +59,6 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }
 .top-info { font-size: 12px; color: #a9b8cf; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
 .top-info b { color: #e6ecf5; font-weight: 600; font-variant-numeric: tabular-nums; }
 .top-info .dot { width: 7px; height: 7px; border-radius: 50%; background: #3ecf8e; }
-.tabs { flex: none; display: flex; gap: 2px; padding: 0 22px; background: var(--surface); border-bottom: 1px solid var(--line); overflow-x: auto; }
-.tabs a { display: flex; align-items: center; gap: 7px; padding: 11px 16px 9px; color: var(--muted); font-weight: 700; white-space: nowrap; border-bottom: 3px solid transparent; }
-.tabs a:hover { color: var(--ink); text-decoration: none; background: var(--surface-2); }
-.tabs a[aria-current='page'] { color: var(--navy); border-bottom-color: var(--navy); }
-.tabs .pill { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 10px; background: #f2a600; color: #2b1d00; }
 .main { flex: 1; min-height: 0; min-width: 0; overflow: auto; }
 .page { padding: 16px 22px 48px; min-width: 940px; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 14px; flex-wrap: wrap; }
@@ -144,7 +139,7 @@ button.kpi:hover { background: var(--surface-2); }
 .kpi.on span { color: #a9b8cf; }
 
 /* ---- ツリー ---- */
-.tree { max-height: max(460px, calc(100vh - 210px)); overflow: auto; border-top: 1px solid var(--line); }
+.tree { max-height: max(460px, calc(100vh - 165px)); overflow: auto; border-top: 1px solid var(--line); }
 .tree-row { display: grid; grid-template-columns: minmax(240px, 27%) 64px 72px 64px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 34px; padding: 3px 8px 3px 0; border-bottom: 1px solid var(--line-2); }
 .tree-row.has-kids { cursor: pointer; }
 .tree-row:hover { background: var(--surface-2); }
@@ -191,7 +186,7 @@ button.kpi:hover { background: var(--surface-2); }
 .key i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
 
 /* ---- 表 ---- */
-.table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 6px; max-height: calc(100vh - 250px); min-height: 240px; background: var(--surface); }
+.table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 6px; max-height: calc(100vh - 205px); min-height: 240px; background: var(--surface); }
 table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
 th, td { padding: 7px 9px; border-bottom: 1px solid var(--line-2); text-align: left; vertical-align: top; }
 th { position: sticky; top: 0; z-index: 2; background: #eef1f6; color: #3d4b63; font-size: 11.5px; white-space: nowrap; border-bottom: 1px solid var(--line); }
@@ -318,3 +313,12 @@ tr.d1 > td { border-top: 1px solid var(--line); }
 td.lv .opener { border: 1px solid #c5cfdd; background: var(--surface); color: var(--accent); border-radius: 10px; padding: 1px 9px; font-size: 11.5px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 td.lv .opener:hover { background: var(--accent-soft); border-color: var(--s1); }
 td.lv .opener[aria-expanded='true'] { background: var(--navy); border-color: var(--navy); color: #fff; }
+
+/* ---- 左の列のメニュー（タブは廃止し、すべて左の列にまとめる） ---- */
+.kpis { padding-bottom: 10px; }
+.kpi-group { display: flex; flex-direction: column; border-top: 1px solid var(--line); margin-top: 6px; }
+.navitem { display: flex; align-items: center; margin: 2px 6px; padding: 10px 12px; border-radius: 9px; color: var(--ink); font-weight: 700; font-size: 13.5px; }
+.navitem:hover { background: var(--surface-2); text-decoration: none; }
+.navitem.on, .navitem.on:hover { background: var(--navy); color: #fff; box-shadow: 0 2px 6px #0a153033; }
+.nav-bottom { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; }
+.kpi-group + .nav-bottom { margin-top: 14px; }

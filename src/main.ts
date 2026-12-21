@@ -72,13 +72,11 @@ async function start(): Promise<void> {
       <div class="sync" id="sync"></div>
     </header>
     <div class="shell">
-      <aside class="kpis" id="gkpis" aria-label="集計"></aside>
+      <nav class="kpis" id="gkpis" aria-label="メニューと集計"></nav>
       <div class="content">
-        <nav class="tabs" id="nav" aria-label="メニュー"></nav>
         <main class="main"><div class="page" id="page"></div></main>
       </div>
     </div>`;
-  const nav = app.querySelector('#nav') as HTMLElement;
   const foot = app.querySelector('#foot') as HTMLElement;
   const syncBox = app.querySelector('#sync') as HTMLElement;
   const kpiBox = app.querySelector('#gkpis') as HTMLElement;
@@ -112,14 +110,13 @@ async function start(): Promise<void> {
   function chrome(active: ViewId): void {
     const s = store.state;
     const open = s.classifications.filter((c) => ['review', 'unclassified'].includes(statusOf(c))).length;
-    nav.innerHTML = VIEWS.map(
-      (v) =>
-        `<a href="#${v.id}" ${v.id === active ? 'aria-current="page"' : ''}>${v.label}${v.id === 'products' && open ? `<span class="pill" title="要確認・未分類の商品">${fmt(open)}</span>` : ''}</a>`,
-    ).join('');
     const latest = [s.imports.amazon?.importedAt, s.imports.rakuten?.importedAt].filter(Boolean).sort().pop();
     foot.innerHTML = `<span class="dot"></span>データ取り込み <b>${h(fmtDate(latest))}</b>`;
-    kpiBox.innerHTML = kpis(open, active);
-    kpiBox.hidden = !hasData(s);
+    // 左の列にすべてまとめる：ダッシュボード → 集計（押すと一覧へ）→ 下にその他の画面
+    const item = (id: ViewId, label: string) => `<a class="navitem${id === active ? ' on' : ''}" href="#${id}" ${id === active ? 'aria-current="page"' : ''}>${label}</a>`;
+    kpiBox.innerHTML = hasData(s)
+      ? `${item('dashboard', 'ダッシュボード')}<div class="kpi-group">${kpis(open, active)}</div><div class="nav-bottom">${item('genres', 'ジャンル対応表')}${item('candidates', '商品候補')}${item('data', 'データ更新')}</div>`
+      : `<div class="nav-bottom" style="margin-top:0">${item('data', 'データ更新')}</div>`;
     syncBox.innerHTML = syncPanel();
   }
 
