@@ -312,7 +312,8 @@ tr.d1 td.lv.self { font-weight: 800; }
 tr.d1 > td { border-top: 1px solid var(--line); }
 td.lv .opener { border: 1px solid #c5cfdd; background: var(--surface); color: var(--accent); border-radius: 10px; padding: 1px 9px; font-size: 11.5px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 td.lv .opener:hover { background: var(--accent-soft); border-color: var(--s1); }
-td.lv .opener[aria-expanded='true'] { background: var(--navy); border-color: var(--navy); color: #fff; }
+/* 開いているときも「開く」と同じ色。ごく薄い色だけ敷いて、開いていることが分かるようにする */
+td.lv .opener[aria-expanded='true'] { background: var(--accent-soft); }
 
 /* ---- 左の列のメニュー（タブは廃止し、すべて左の列にまとめる） ---- */
 .kpis { padding-bottom: 10px; }
@@ -369,3 +370,19 @@ td.thumbs-cell { padding-top: 3px; padding-bottom: 3px; vertical-align: middle; 
 td.thumbs-cell { width: 100%; max-width: 0; }
 td.thumbs-cell .thumbs { padding-left: 0; }
 td.thumbs-cell .thumbs:empty::after { content: '—'; color: #a5afbf; }
+
+/* サムネイルの下の売上ラベル。金額の帯で色を分ける（文字は白） */
+.pcell { flex: none; display: inline-flex; flex-direction: column; align-items: center; gap: 2px; width: 42px; }
+.psale { display: block; width: 100%; padding: 1px 0; border-radius: 8px; color: #fff; font-size: 9.5px; font-weight: 700; line-height: 1.35; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.psale.t1 { background: #c0392b; }
+.psale.t2 { background: #c2610a; }
+.psale.t3 { background: #1b64be; }
+.psale.t4 { background: #66758c; }
+.sales-legend { display: inline-flex; gap: 4px; margin-left: 8px; vertical-align: middle; }
+.sales-legend .psale { width: auto; padding: 1px 8px; font-size: 10.5px; letter-spacing: 0; }
+/* ラベルの分だけ行が高くなるので、件数ボタン類はサムネイルの高さに合わせて上にそろえる */
+.thumbs:has(.pcell) { align-items: flex-start; padding-top: 3px; padding-bottom: 3px; }
+.thumbs:has(.pcell) .strip { align-items: flex-start; }
+
+/* 「その他 n件」は商品の並びに続けず、欄の右端に固定する */
+.thumbs > .pothers-chip { margin-left: auto; }

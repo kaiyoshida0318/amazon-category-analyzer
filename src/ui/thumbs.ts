@@ -22,6 +22,21 @@ export const thumbUi = {
   period: 'd30' as SalesPeriod,
 };
 
+/** 売上の帯（サムネイルの下の金額ラベルの色分け）。上から順に当てはめる。 */
+export const SALES_TIERS = [
+  { min: 500_000, cls: 't1', label: '50万円以上' },
+  { min: 300_000, cls: 't2', label: '30〜50万円' },
+  { min: 100_000, cls: 't3', label: '10〜30万円' },
+  { min: 0, cls: 't4', label: '10万円未満' },
+] as const;
+export const salesTier = (n: number) => SALES_TIERS.find((t) => n >= t.min)!;
+/** サムネイルの幅に収まる短い金額表記（例：47.3万、120万、8,500）。 */
+export function shortYen(n: number): string {
+  if (n < 10_000) return Math.round(n).toLocaleString('ja-JP');
+  const man = n / 10_000;
+  return `${man >= 100 ? Math.round(man).toLocaleString('ja-JP') : (Math.floor(man * 10) / 10).toString()}万`;
+}
+
 export const hasSales = (s: AppState): boolean => Object.keys(s.productSales).length > 0;
 
 /** 階層パス（キー）→ その配下に分類された商品。売上があれば多い順。 */
@@ -69,9 +84,13 @@ export function thumbsHtml(s: AppState, classById: Map<string, Classification>, 
       'クリックで分類を編集',
     ]);
     const fallback = h((p.code || p.id).slice(0, 12));
-    return `<button class="pthumb${mini ? ' mini' : ''}" data-product="${h(p.id)}" ${tip} aria-label="${h(title)}の分類を編集">${
+    const btn = `<button class="pthumb${mini ? ' mini' : ''}" data-product="${h(p.id)}" ${tip} aria-label="${h(title)}の分類を編集">${
       img ? `<img src="${h(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(document.createTextNode(this.dataset.fb))" data-fb="${fallback}">` : fallback
     }</button>`;
+    // 売上を取り込んであれば、サムネイルの下に金額を帯の色つきで出す（「その他」の小さい方には出さない）
+    if (!sales || mini) return btn;
+    const v = salesOf(p);
+    return `<span class="pcell">${btn}<span class="psale ${salesTier(v).cls}" title="売上（${PERIOD_LABEL[thumbUi.period]}）：${yen(v)}">${shortYen(v)}</span></span>`;
   };
   const cells = shown.map(cell(false)).join('');
   // 「その他」：たたんでいるときは件数だけ、全展開のときは小さく囲んで並べる
@@ -107,5 +126,6 @@ export function salesControl(s: AppState): string {
   if (!s.products.length) return '';
   if (!hasSales(s)) return `<span class="note" style="margin:0">売上順に並べるには<a href="#data">データ更新</a>でADcheckから取り込みます。</span>`;
   return `<label class="sales-ctl" title="商品は売上の多い順に左から並びます。${yen(SMALL_SALES)}未満は「その他」にまとめます${s.salesAsOf ? `（売上データ：${s.salesAsOf}まで）` : ''}">売上順
-    <select id="sales-period">${(Object.keys(PERIOD_LABEL) as SalesPeriod[]).map((k) => `<option value="${k}" ${k === thumbUi.period ? 'selected' : ''}>${PERIOD_LABEL[k]}</option>`).join('')}</select></label>`;
+    <select id="sales-period">${(Object.keys(PERIOD_LABEL) as SalesPeriod[]).map((k) => `<option value="${k}" ${k === thumbUi.period ? 'selected' : ''}>${PERIOD_LABEL[k]}</option>`).join('')}</select></label>
+    <span class="sales-legend" aria-label="商品の下の金額の色分け">${SALES_TIERS.map((t) => `<span class="psale ${t.cls}">${t.label}</span>`).join('')}</span>`;
 }

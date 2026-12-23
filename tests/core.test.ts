@@ -573,3 +573,14 @@ describe('ADcheckの売上', () => {
     expect(Object.keys(pickSales(s.products, { [id]: { d30: 1, d90: 1, d365: 1 }, zzz: { d30: 9, d90: 9, d365: 9 } }))).toEqual([id]);
   });
 });
+
+import { salesTier, shortYen } from '../src/ui/thumbs';
+
+describe('売上ラベル', () => {
+  it('金額の帯', () => {
+    expect([500_000, 499_999, 300_000, 299_999, 100_000, 99_999, 0].map((n) => salesTier(n).cls)).toEqual(['t1', 't2', 't2', 't3', 't3', 't4', 't4']);
+  });
+  it('短い金額表記', () => {
+    expect([472_580, 1_204_000, 10_000, 99_999, 8_500, 0].map(shortYen)).toEqual(['47.2万', '120万', '1万', '9.9万', '8,500', '0']);
+  });
+});

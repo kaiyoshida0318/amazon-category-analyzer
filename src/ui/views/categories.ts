@@ -128,7 +128,7 @@ export function categoriesView(ctx: Ctx): View {
     // 自分の名前のすぐ右（＝1つ下の階層の列）に、下の階層を開くボタンを置く
     const opener = (r: CategoryRow) => {
       const isOpen = f.open.has(r.node.key);
-      return `<td class="lv"><button class="opener" data-open="${h(r.node.key)}" aria-expanded="${isOpen}" title="「${h(r.node.name)}」の下の階層を${isOpen ? '閉じる' : 'この場で開く'}">${isOpen ? '▼ 閉じる' : `▶ 開く（${fmt(r.node.children.length)}）`}</button></td>`;
+      return `<td class="lv"><button class="opener" data-open="${h(r.node.key)}" aria-expanded="${isOpen}" title="「${h(r.node.name)}」の下の階層を${isOpen ? '閉じる' : 'この場で開く'}">${isOpen ? '▼ 閉じる' : '▶ 開く'}（${fmt(r.node.children.length)}）</button></td>`;
     };
     const st = ctx.store.state;
     const under = productsByNode(st, ctx.store.d.classById);
