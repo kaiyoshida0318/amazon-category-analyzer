@@ -1,6 +1,6 @@
 {
   "name": "amazon-category-analyzer",
-  "version": "1.22.0",
+  "version": "1.23.0",
   "private": true,
   "type": "module",
   "description": "Amazon売れ筋カテゴリーと自社（楽天）商品を紐づけ、カテゴリー分布と未進出領域を可視化するツール",

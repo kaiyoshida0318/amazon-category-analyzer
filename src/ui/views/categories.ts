@@ -1,10 +1,10 @@
 /** カテゴリー分析：未進出カテゴリーの抽出、リサーチステータスとメモの管理。 */
-import { formatPath, pathKey } from '../../core/categories';
+import { formatPath, pathKey, rankingLink, type TreeNode } from '../../core/categories';
 import { toCsv } from '../../core/csv';
 import { buildNodeRows, upsertResearch, type CategoryRow } from '../../core/research';
-import { GRADES, RESEARCH_STATUSES, type Grade, type ResearchStatus } from '../../core/types';
+import { RESEARCH_STATUSES, type Grade, type ResearchStatus } from '../../core/types';
 import type { Ctx, NavParams, View } from '../context';
-import { download, fmt, h, link, makeMatcher, pager, stamp, toast } from '../dom';
+import { download, fmt, h, makeMatcher, pager, stamp, toast } from '../dom';
 import type { SalesPeriod } from '../../core/media';
 import { openClassificationEditor } from '../editor';
 import { markOverflow, productsByNode, salesControl, thumbsHtml, thumbUi, toggleWide } from '../thumbs';
@@ -116,57 +116,79 @@ export function categoriesView(ctx: Ctx): View {
     const max = Math.max(1, Math.ceil(current.length / f.size));
     f.page = Math.min(Math.max(1, f.page), max);
     const rows = current.slice((f.page - 1) * f.size, f.page * f.size);
-    const th = (key: SortKey, label: string, cls = '') =>
-      `<th class="${cls}" aria-sort="${f.sort === key ? (f.dir > 0 ? 'ascending' : 'descending') : 'none'}"><button data-sort="${key}">${label}${f.sort === key ? (f.dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`;
-    // 自分の階層名は濃く、上位の階層名は薄く出す（どの階層の行かが分かるように）
-    const lv = (r: CategoryRow, i: number) =>
-      r.path[i]
-        ? `<td class="lv${i === r.path.length - 1 ? ' self' : ' anc'}" title="${h(r.path[i])}">${h(r.path[i])}</td>`
-        : i === r.path.length && r.node.children.length && r.path.length >= f.level
-          ? opener(r)
-          : '<td class="lv dim"></td>';
-    // 自分の名前のすぐ右（＝1つ下の階層の列）に、下の階層を開くボタンを置く
-    const opener = (r: CategoryRow) => {
-      const isOpen = f.open.has(r.node.key);
-      return `<td class="lv"><button class="opener" data-open="${h(r.node.key)}" aria-expanded="${isOpen}" title="「${h(r.node.name)}」の下の階層を${isOpen ? '閉じる' : 'この場で開く'}">${isOpen ? '▼ 閉じる' : '▶ 開く'}（${fmt(r.node.children.length)}）</button></td>`;
-    };
     const st = ctx.store.state;
     const under = productsByNode(st, ctx.store.d.classById);
     const thumbs = (r: CategoryRow) =>
       thumbsHtml(st, ctx.store.d.classById, r.node.key, under.get(r.node.key) ?? [], r.node.children.length ? (f.open.has(r.node.key) ? '下の階層を閉じる' : '下の階層を開く') : 'この階層の商品をすべて並べる');
+    // 行の左端：下の階層を開閉するボタン。表示階層の設定で最初から開いている行は、開いている印だけ出す
+    const toggle = (r: CategoryRow) => {
+      if (!r.node.children.length) return '<span class="tw"></span>';
+      if (r.path.length < f.level) return '<span class="tw on" title="「表示する階層」の設定で開いています">▼</span>';
+      const isOpen = f.open.has(r.node.key);
+      return `<button class="tw" data-open="${h(r.node.key)}" aria-expanded="${isOpen}" aria-label="「${h(r.node.name)}」の下の階層を${isOpen ? '閉じる' : '開く'}（${fmt(r.node.children.length)}）" title="下の階層を${isOpen ? '閉じる' : `この場で開く（${fmt(r.node.children.length)}）`}">${isOpen ? '▼' : '▶'}</button>`;
+    };
+    // 下の階層ごとの「進出済み／全体」。その行より下にある階層の分だけ出す
+    const below = (r: CategoryRow) => {
+      const c = levelCounts(r.node);
+      const chips = [2, 3, 4]
+        .filter((lv) => lv > r.path.length && c[lv]!.total)
+        .map((lv) => `<span class="lvcount${c[lv]!.covered ? '' : ' none'}" data-lv="${lv}" title="第${lv}階層：${fmt(c[lv]!.total)}カテゴリーのうち ${fmt(c[lv]!.covered)}に自社商品あり"><i>${lv}</i>${fmt(c[lv]!.covered)}<small>/${fmt(c[lv]!.total)}</small></span>`)
+        .join('');
+      return chips || '<span class="dim">—</span>';
+    };
+    const amazon = (r: CategoryRow) => {
+      const l = rankingLink(r.node);
+      return l ? `<a class="ext" href="${h(l.url)}" target="_blank" rel="noopener noreferrer" title="「${h(r.node.name)}」のAmazon売れ筋ランキングを開く${l.derived ? '（配下のURLから推定したページ）' : ''}">Amazon ↗</a>` : '';
+    };
     const body = rows
       .map(
-        (r) => `<tr data-key="${h(r.node.key)}" class="d${r.path.length}${r.covered ? ' covered' : ''}">
-          <td class="cov">${r.covered ? '<span class="covmark on" title="このカテゴリーか配下に自社商品があります">✓ 進出済み</span>' : '<span class="covmark" title="このカテゴリーと配下に自社商品がありません">未進出</span>'}</td>
-          ${lv(r, 0)}${lv(r, 1)}${lv(r, 2)}${lv(r, 3)}
-          <td>${link(r.url, 'ランキング')}</td>
-          <td class="thumbs-cell"><div class="thumbs">${thumbs(r)}</div></td>
-        </tr>`,
+        (r) => `<div class="tree-row crow d${r.path.length}${r.covered ? ' covered' : ' uncovered'}" data-key="${h(r.node.key)}" role="row" aria-level="${r.path.length}">
+          <div class="tree-name" style="padding-left:${(r.path.length - 1) * 20 + 6}px">
+            ${toggle(r)}<span class="lv">${r.path.length}</span><span class="t" title="${h(formatPath(r.path))}">${h(r.node.name)}</span>
+            ${r.covered ? '' : '<span class="untag" title="このカテゴリーと配下に自社商品がありません">未進出</span>'}
+          </div>
+          <div class="lvcounts">${below(r)}</div>
+          <div class="amz">${amazon(r)}</div>
+          <div class="thumbs">${thumbs(r)}</div>
+        </div>`,
       )
       .join('');
     return `<p class="note" id="c-summary" style="margin:0 0 8px">第${f.level}階層まで${f.open.size ? '＋個別に開いた階層' : ''}：<b class="num">${fmt(summary.total)}</b>件（CSVに行があるカテゴリー <b class="num" data-reg>${fmt(summary.registered)}</b>件${summary.total - summary.registered ? `・配下にだけ行がある上位階層 ${fmt(summary.total - summary.registered)}件` : ''}）</p>
-      <div class="table-wrap"><table>
-      <thead><tr>${th('covered', '進出')}${th('path', '第一階層')}<th>第二階層</th><th>第三階層</th><th>第四階層</th><th>Amazon売れ筋</th><th>登録されている自社商品</th></tr></thead>
-      <tbody>${body}</tbody></table>${current.length ? '' : '<div class="empty">条件に合うカテゴリーがありません。絞り込みを緩めてください。</div>'}</div>${pager(current.length, f.page, f.size)}`;
+      <section class="panel flush"><div class="table-wrap ctree" role="table">
+      <div class="tree-row crow head" role="row"><div style="padding-left:34px">カテゴリー名<span class="lv-legend" aria-label="階層の色分け"><span class="lv">1</span>第1<span class="lv">2</span>第2<span class="lv">3</span>第3<span class="lv">4</span>第4階層</span></div><div title="その行より下の階層で、自社商品があるカテゴリーの数／全カテゴリーの数">下の階層の進出数</div><div class="amz">ランキング</div><div>登録されている自社商品</div></div>
+      ${body}${current.length ? '' : '<div class="empty">条件に合うカテゴリーがありません。絞り込みを緩めてください。</div>'}</div></section>${pager(current.length, f.page, f.size)}`;
+  }
+
+  /** 階層ごとの「進出済み／全体」のカテゴリー数（その階層より下の分）。 */
+  const countMemo = new WeakMap<TreeNode, { covered: number; total: number }[]>();
+  function levelCounts(n: TreeNode): { covered: number; total: number }[] {
+    const hit = countMemo.get(n);
+    if (hit) return hit;
+    const out = [0, 1, 2, 3, 4].map(() => ({ covered: 0, total: 0 }));
+    for (const c of n.children) {
+      const slot = out[Math.min(4, c.depth)]!;
+      slot.total++;
+      if (c.count > 0) slot.covered++;
+      levelCounts(c).forEach((v, lv) => {
+        out[lv]!.covered += v.covered;
+        out[lv]!.total += v.total;
+      });
+    }
+    countMemo.set(n, out);
+    return out;
   }
 
   function shell(): void {
     const level1 = [...new Set(ctx.store.state.categories.map((c) => c.path[0]))].sort((a, b) => a.localeCompare(b, 'ja'));
-    const qualities = [...new Set(ctx.store.state.categories.map((c) => c.quality))].sort((a, b) => a.localeCompare(b, 'ja'));
     root.innerHTML = `
       <div class="page-head"><div><h1>カテゴリー分析</h1><p>商品のないカテゴリーも含めた全体の一覧。未進出＝そのカテゴリーと配下に、現在の自社商品が1件も分類されていない状態</p></div>
-        <div class="row"><button class="btn primary" data-act="ab">A・B評価の未進出を表示</button><button class="btn" data-act="reset">条件をリセット</button><button class="btn" data-act="csv">表示中をCSV出力</button></div></div>
+        <div class="row"><button class="btn" data-act="reset">条件をリセット</button><button class="btn" data-act="csv">表示中をCSV出力</button></div></div>
       <section class="panel" style="margin-bottom:12px">
         <div class="filters">
           <div class="field">表示する階層<div class="seg" role="group" aria-label="表示する階層">
             <button data-level="1">第1まで</button><button data-level="2">第2まで</button><button data-level="3">第3まで</button><button data-level="4">第4まで</button></div></div>
-          <div class="field">進出状況<div class="seg" role="group">
-            <button data-cov="all">すべて</button><button data-cov="covered">進出済み</button><button data-cov="uncovered">未進出</button></div></div>
-          <div class="field">評価（A〜D）<div class="row" style="gap:4px">${GRADES.map((g) => `<button class="btn" data-g="${g}">${g === '未' ? '選択前' : g}</button>`).join('')}</div></div>
-          <label class="field">クオリティ詳細<select id="c-quality"><option value="">すべて</option>${qualities.map((q) => `<option value="${h(q)}">${h(q || '（空欄）')}</option>`).join('')}</select></label>
           <label class="field">第一階層<select id="c-l1" style="max-width:190px"><option value="">すべて</option>${level1.map((n) => `<option value="${h(n)}">${h(n)}</option>`).join('')}</select></label>
-          <label class="field">商品数（以上）<input type="number" id="c-min" min="0" style="width:84px" placeholder="0"></label>
-          <label class="field" style="flex:1;min-width:200px">キーワード<input type="search" id="c-q" placeholder="カテゴリー名・クオリティ・メモ"></label>
+          <label class="field" style="flex:1;min-width:200px">キーワード<input type="search" id="c-q" placeholder="カテゴリー名で絞り込む"></label>
           <div class="field" id="c-sales">${salesControl(ctx.store.state)}</div>
         </div>
         <div id="c-prefix" style="margin-top:8px"></div>
@@ -177,15 +199,11 @@ export function categoriesView(ctx: Ctx): View {
 
   function syncControls(): void {
     root.querySelectorAll<HTMLElement>('[data-level]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.level) === f.level)));
-    root.querySelectorAll<HTMLElement>('[data-cov]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cov === f.coverage)));
-    root.querySelectorAll<HTMLElement>('[data-g]').forEach((b) => b.setAttribute('aria-pressed', String(f.grades.has(b.dataset.g as Grade))));
-    (root.querySelector('#c-quality') as HTMLSelectElement).value = f.quality;
     (root.querySelector('#c-l1') as HTMLSelectElement).value = f.level1;
-    (root.querySelector('#c-min') as HTMLInputElement).value = f.minCount;
     (root.querySelector('#c-q') as HTMLInputElement).value = f.query;
-    root.querySelector('#c-prefix')!.innerHTML = f.prefix
-      ? `<span class="chip">階層：${h(formatPath(f.prefix))}<button data-act="clear-prefix" aria-label="階層の絞り込みを解除">×</button></span>`
-      : '';
+    root.querySelector('#c-prefix')!.innerHTML =
+      (f.prefix ? `<span class="chip">階層：${h(formatPath(f.prefix))}<button data-act="clear-prefix" aria-label="階層の絞り込みを解除">×</button></span>` : '') +
+      (f.grades.size ? `<span class="chip">評価：${h([...f.grades].map((g) => (g === '未' ? '選択前' : g)).join('・'))}<button data-act="clear-grades" aria-label="評価の絞り込みを解除">×</button></span>` : '');
   }
 
   const renderTable = (): void => {
@@ -285,7 +303,7 @@ export function categoriesView(ctx: Ctx): View {
     } else if (page) {
       f.page += Number(page.dataset.page);
       renderTable();
-      root.querySelector('.table-wrap')?.scrollTo({ top: 0 });
+      root.closest('.main')?.scrollTo({ top: 0 });
       return;
     } else if (act === 'ab') {
       applyParams({ coverage: 'uncovered', grades: ['A', 'B'], level: 4 });
@@ -297,6 +315,8 @@ export function categoriesView(ctx: Ctx): View {
       f.dir = -1;
     } else if (act === 'clear-prefix') {
       f.prefix = null;
+    } else if (act === 'clear-grades') {
+      f.grades.clear();
     } else if (act === 'csv') {
       return exportCsv();
     } else return;
