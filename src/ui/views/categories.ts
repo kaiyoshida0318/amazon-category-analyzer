@@ -4,7 +4,7 @@ import { toCsv } from '../../core/csv';
 import { buildNodeRows, upsertResearch, type CategoryRow } from '../../core/research';
 import { GRADES, RESEARCH_STATUSES, type Grade, type ResearchStatus } from '../../core/types';
 import type { Ctx, NavParams, View } from '../context';
-import { download, fmt, h, link, makeMatcher, pager, qualityCell, stamp, toast } from '../dom';
+import { download, fmt, h, link, makeMatcher, pager, stamp, toast } from '../dom';
 import type { SalesPeriod } from '../../core/media';
 import { openClassificationEditor } from '../editor';
 import { markOverflow, productsByNode, salesControl, thumbsHtml, thumbUi, toggleWide } from '../thumbs';
@@ -20,6 +20,7 @@ const f = {
   level: 1,
   /** 行の「開く」で個別に開いているカテゴリー（階層パスのキー）。 */
   open: new Set<string>(),
+  /** リサーチ状況での絞り込み（列を外したため、画面からは使わない）。 */
   status: '' as '' | ResearchStatus,
   minCount: '',
   query: '',
@@ -138,19 +139,14 @@ export function categoriesView(ctx: Ctx): View {
         (r) => `<tr data-key="${h(r.node.key)}" class="d${r.path.length}${r.covered ? ' covered' : ''}">
           <td class="cov">${r.covered ? '<span class="covmark on" title="このカテゴリーか配下に自社商品があります">✓ 進出済み</span>' : '<span class="covmark" title="このカテゴリーと配下に自社商品がありません">未進出</span>'}</td>
           ${lv(r, 0)}${lv(r, 1)}${lv(r, 2)}${lv(r, 3)}
-          <td class="r">${r.count ? `<a href="#products" data-products="${h(r.node.key)}">${fmt(r.count)}</a>` : '<span class="dim">0</span>'}</td>
-          <td class="r">${r.node.children.length ? `<a href="#categories" data-drill="${h(r.node.key)}" title="このカテゴリーの配下だけを表示">${fmt(r.node.rows)}</a>` : fmt(r.node.rows)}</td>
-          <td>${r.registered ? qualityCell(r.quality) : '<span class="dim" title="CSVにこの階層の行はありません（配下にだけ行があります）">—</span>'}${r.node.registered.length > 1 ? ` <span class="badge neutral" title="同じ階層パスがCSVに${r.node.registered.length}行あります">×${r.node.registered.length}</span>` : ''}</td>
           <td>${link(r.url, 'ランキング')}</td>
           <td class="thumbs-cell"><div class="thumbs">${thumbs(r)}</div></td>
-          <td><select data-status aria-label="リサーチステータス">${RESEARCH_STATUSES.map((s) => `<option${s === r.status ? ' selected' : ''}>${s}</option>`).join('')}</select></td>
-          <td><input type="text" data-memo value="${h(r.memo)}" placeholder="メモ" aria-label="メモ"></td>
         </tr>`,
       )
       .join('');
     return `<p class="note" id="c-summary" style="margin:0 0 8px">第${f.level}階層まで${f.open.size ? '＋個別に開いた階層' : ''}：<b class="num">${fmt(summary.total)}</b>件（CSVに行があるカテゴリー <b class="num" data-reg>${fmt(summary.registered)}</b>件${summary.total - summary.registered ? `・配下にだけ行がある上位階層 ${fmt(summary.total - summary.registered)}件` : ''}）</p>
       <div class="table-wrap"><table>
-      <thead><tr>${th('covered', '進出')}${th('path', '第一階層')}<th>第二階層</th><th>第三階層</th><th>第四階層</th>${th('count', '自社商品数', 'r')}${th('rows', '配下の登録数', 'r')}${th('grade', 'クオリティ')}<th>Amazon売れ筋</th><th>登録されている自社商品</th>${th('status', 'リサーチ')}<th>メモ</th></tr></thead>
+      <thead><tr>${th('covered', '進出')}${th('path', '第一階層')}<th>第二階層</th><th>第三階層</th><th>第四階層</th><th>Amazon売れ筋</th><th>登録されている自社商品</th></tr></thead>
       <tbody>${body}</tbody></table>${current.length ? '' : '<div class="empty">条件に合うカテゴリーがありません。絞り込みを緩めてください。</div>'}</div>${pager(current.length, f.page, f.size)}`;
   }
 
@@ -169,7 +165,6 @@ export function categoriesView(ctx: Ctx): View {
           <div class="field">評価（A〜D）<div class="row" style="gap:4px">${GRADES.map((g) => `<button class="btn" data-g="${g}">${g === '未' ? '選択前' : g}</button>`).join('')}</div></div>
           <label class="field">クオリティ詳細<select id="c-quality"><option value="">すべて</option>${qualities.map((q) => `<option value="${h(q)}">${h(q || '（空欄）')}</option>`).join('')}</select></label>
           <label class="field">第一階層<select id="c-l1" style="max-width:190px"><option value="">すべて</option>${level1.map((n) => `<option value="${h(n)}">${h(n)}</option>`).join('')}</select></label>
-          <label class="field">リサーチ<select id="c-status"><option value="">すべて</option>${RESEARCH_STATUSES.map((s) => `<option>${s}</option>`).join('')}</select></label>
           <label class="field">商品数（以上）<input type="number" id="c-min" min="0" style="width:84px" placeholder="0"></label>
           <label class="field" style="flex:1;min-width:200px">キーワード<input type="search" id="c-q" placeholder="カテゴリー名・クオリティ・メモ"></label>
           <div class="field" id="c-sales">${salesControl(ctx.store.state)}</div>
@@ -186,7 +181,6 @@ export function categoriesView(ctx: Ctx): View {
     root.querySelectorAll<HTMLElement>('[data-g]').forEach((b) => b.setAttribute('aria-pressed', String(f.grades.has(b.dataset.g as Grade))));
     (root.querySelector('#c-quality') as HTMLSelectElement).value = f.quality;
     (root.querySelector('#c-l1') as HTMLSelectElement).value = f.level1;
-    (root.querySelector('#c-status') as HTMLSelectElement).value = f.status;
     (root.querySelector('#c-min') as HTMLInputElement).value = f.minCount;
     (root.querySelector('#c-q') as HTMLInputElement).value = f.query;
     root.querySelector('#c-prefix')!.innerHTML = f.prefix

@@ -365,5 +365,7 @@ a.jk:hover { background: #0b7a5c; text-decoration: none; }
 
 /* カテゴリー分析の表の右側に並べる自社商品 */
 td.thumbs-cell { padding-top: 3px; padding-bottom: 3px; vertical-align: middle; }
-td.thumbs-cell .thumbs { width: clamp(300px, 28vw, 600px); padding-left: 0; }
+/* 残りの幅をすべて商品に使う（max-width:0 は、中身の幅で表が広がらないようにするため） */
+td.thumbs-cell { width: 100%; max-width: 0; }
+td.thumbs-cell .thumbs { padding-left: 0; }
 td.thumbs-cell .thumbs:empty::after { content: '—'; color: #a5afbf; }
