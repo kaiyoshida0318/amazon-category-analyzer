@@ -55,7 +55,7 @@ async function start(): Promise<void> {
   const sync = new SyncManager(
     {
       getState: () => store.state,
-      replaceState: (next) => store.set(next, { checkpoint: true, fromSync: true }),
+      replaceState: (next) => store.replace(next),
       notify: () => store.emit(),
     },
     kv,
@@ -256,6 +256,21 @@ async function start(): Promise<void> {
   });
   show(route());
   autoCheck();
+
+  // 同じブラウザの別タブと内容をそろえる。
+  // そろえないと、古いままのタブがあとから保存して、新しい内容を上書きしてしまう。
+  try {
+    const channel = new BroadcastChannel('aca-state');
+    store.onSaved = () => channel.postMessage('saved');
+    channel.onmessage = () => {
+      sync.reloadMeta();
+      void store.reloadFromStorage().then((changed) => {
+        if (!changed && current) chrome(current.id);
+      });
+    };
+  } catch {
+    /* BroadcastChannel が使えない環境では、タブ間の追従なしで動く */
+  }
 
   // 商品URL巡回くんの登録状況。開いたとき・この画面に戻ってきたときに取り直す
   junkai.subscribe(() => current?.view.update());

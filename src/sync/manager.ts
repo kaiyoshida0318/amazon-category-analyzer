@@ -20,7 +20,8 @@ export interface SyncMeta {
 export interface SyncHost {
   getState(): AppState;
   /** 共有から読み込んだ状態を反映する（変更前を「元に戻す」用に退避する）。 */
-  replaceState(next: AppState): void;
+  /** 手元への保存が終わってから解決する（保存に失敗したら reject）。 */
+  replaceState(next: AppState): void | Promise<void>;
   notify(): void;
 }
 
@@ -123,7 +124,9 @@ export class SyncManager {
         return 'conflict';
       }
       const next = normalizeState(JSON.parse(await client.read(sha)));
-      this.host.replaceState(next);
+      // 手元への保存が終わってから「読み込み済み」と記録する。
+      // 先に記録すると、保存に失敗したときに「最新なのに中身が古い」状態になり、読み直せなくなる。
+      await this.host.replaceState(next);
       this.meta = { lastSha: sha, lastSyncedAt: new Date().toISOString(), dirty: false };
       this.remoteAhead = false;
       this.persist();
@@ -182,6 +185,17 @@ export class SyncManager {
     } finally {
       this.busy = false;
       this.host.notify();
+    }
+  }
+
+  /** 別のタブが同期の記録を書き換えたときに、このタブの記録も合わせる。 */
+  reloadMeta(): void {
+    try {
+      const m = JSON.parse(this.kv?.getItem(KEY_META) ?? 'null') as Partial<SyncMeta> | null;
+      this.meta = m ? { ...EMPTY_META, ...m } : { ...EMPTY_META };
+      this.remoteAhead = false;
+    } catch {
+      /* 読めなければそのまま */
     }
   }
 

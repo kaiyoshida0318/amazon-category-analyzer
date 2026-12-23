@@ -31,7 +31,7 @@ function fakeRepo(opts: { isPrivate?: boolean; canPush?: boolean } = {}) {
 function member(client: GitHubClient, initial: AppState = emptyState()) {
   const box = { state: initial };
   const kv = memoryKv();
-  const sync = new SyncManager({ getState: () => box.state, replaceState: (s) => (box.state = s), notify: () => undefined }, kv, () => client);
+  const sync = new SyncManager({ getState: () => box.state, replaceState: (s) => void (box.state = s), notify: () => undefined }, kv, () => client);
   const edit = (shop: string) => {
     box.state = { ...box.state, settings: { rakutenShopId: shop, adcheckUrl: '' } };
     sync.markDirty();
@@ -162,5 +162,28 @@ describe('同期の流れ', () => {
   it('書き込み権限のないトークンは接続時に断る', async () => {
     const { client } = fakeRepo({ canPush: false });
     await expect(member(client).sync.connect({ repo: 'someone/data-repo', token: TOKEN })).rejects.toMatchObject({ code: 'forbidden' });
+  });
+
+  it('手元への保存に失敗したら「読み込み済み」と記録しない', async () => {
+    const { client } = fakeRepo();
+    const a = member(client, { ...emptyState(), settings: { rakutenShopId: 'shop-a', adcheckUrl: '' } });
+    await a.sync.connect({ repo: 'team/data', token: TOKEN });
+    await a.sync.push();
+    const kv = memoryKv();
+    let fail = true;
+    let got: AppState | null = null;
+    const b = new SyncManager(
+      { getState: () => emptyState(), replaceState: async (s) => { if (fail) throw new Error('保存できません'); got = s; }, notify: () => undefined },
+      kv,
+      () => client,
+    );
+    await b.connect({ repo: 'team/data', token: TOKEN });
+    await expect(b.pull({ force: true })).rejects.toThrow('保存できません');
+    expect(b.meta.lastSha).toBeNull();
+    // もう一度読み込めば入る（「もう最新」とは判定されない）
+    fail = false;
+    expect(await b.pull({ force: true })).toBe('updated');
+    expect(got!.settings.rakutenShopId).toBe('shop-a');
+    expect(b.meta.lastSha).not.toBeNull();
   });
 });

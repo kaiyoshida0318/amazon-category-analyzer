@@ -28,7 +28,47 @@ export class Store {
   /** このブラウザでデータが変わったときに呼ばれる（共有からの読み込みでは呼ばれない）。 */
   onLocalChange: (() => void) | null = null;
 
+  /** 手元への保存が終わるたびに呼ばれる（ほかのタブへ知らせるため）。 */
+  onSaved: (() => void) | null = null;
+
   constructor(readonly storage: KeyValueStore) {}
+
+  /**
+   * 共有データで置き換える。保存が終わるまで待つ（失敗したら例外）。
+   * 置き換え前の状態は「元に戻す」用に退避する。
+   */
+  async replace(next: AppState): Promise<void> {
+    const prev = JSON.stringify(this.state);
+    const state = { ...next, updatedAt: new Date().toISOString() };
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    await this.storage.set(KEY_STATE, JSON.stringify(state));
+    void this.storage.set(KEY_PREV, prev).catch(() => undefined);
+    this.hasUndo = true;
+    this.state = state;
+    this.derived = null;
+    this.saveError = null;
+    this.onSaved?.();
+    this.emit();
+  }
+
+  /** ほかのタブが保存した内容を読み直す。このタブに保存待ちの変更があるときは何もしない。 */
+  async reloadFromStorage(): Promise<boolean> {
+    if (this.timer) return false;
+    const raw = await this.storage.get(KEY_STATE);
+    if (!raw || this.timer) return false;
+    try {
+      const next = normalizeState(JSON.parse(raw));
+      if (next.updatedAt === this.state.updatedAt) return false;
+      this.state = next;
+    } catch {
+      return false;
+    }
+    this.derived = null;
+    this.hasUndo = (await this.storage.get(KEY_PREV)) !== null;
+    this.emit();
+    return true;
+  }
 
   async load(seed: unknown): Promise<void> {
     const raw = await this.storage.get(KEY_STATE);
@@ -102,8 +142,10 @@ export class Store {
   private persist(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
+      this.timer = null;
       this.storage.set(KEY_STATE, JSON.stringify(this.state)).then(
         () => {
+          this.onSaved?.();
           if (this.saveError) {
             this.saveError = null;
             this.emit();
