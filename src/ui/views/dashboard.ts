@@ -13,6 +13,8 @@ const ui = {
   focus: '',
   expanded: new Set<string>(),
   scope: 'active' as Scope,
+  /** サムネイルを「全展開」している行（階層パスのキー）。 */
+  wide: new Set<string>(),
 };
 
 const SERIES = ['--s1', '--s2', '--s3', '--s4', '--s5', '--s6', '--s7'];
@@ -66,7 +68,8 @@ export function dashboardView(ctx: Ctx): View {
     const list = productsUnder.get(n.key) ?? [];
     if (!list.length) return '';
     const s = ctx.store.state;
-    const shown = list.slice(0, THUMB_LIMIT);
+    const wide = ui.wide.has(n.key);
+    const shown = wide ? list : list.slice(0, THUMB_LIMIT);
     const cells = shown
       .map((p) => {
         const media = s.productMedia[p.id];
@@ -82,7 +85,9 @@ export function dashboardView(ctx: Ctx): View {
       .join('');
     // 件数は左端に固定幅で置く（サムネイルの並び始めを行ごとにそろえるため）
     const total = `<button class="pmore" data-products="${h(n.key)}" title="この階層の商品を一覧で見る">全${fmt(list.length)}件</button>`;
-    return `${total}<div class="strip">${cells}</div>`;
+    // 件数の右に「全展開」。1行に収まらない行でだけ見せる（収まるかどうかは描画後に測る）。
+    const spread = `<button class="pwide" data-wide="${h(n.key)}" aria-expanded="${wide}" ${wide || list.length > THUMB_LIMIT ? '' : 'hidden'} title="${wide ? '1行に戻す' : 'この階層の商品をすべてこの場に並べる'}">${wide ? 'たたむ' : '全展開'}</button>`;
+    return `${total}${spread}<div class="strip${wide ? ' wrap' : ''}">${cells}</div>`;
   }
 
   /**
@@ -179,8 +184,19 @@ export function dashboardView(ctx: Ctx): View {
   }
 
   // ---- 描画 ----
+  /** 1行に収まっていない行にだけ「全展開」を出す。 */
+  function markOverflow(): void {
+    root.querySelectorAll<HTMLElement>('#tree .thumbs').forEach((box) => {
+      const strip = box.querySelector<HTMLElement>('.strip');
+      const btn = box.querySelector<HTMLElement>('.pwide');
+      if (!strip || !btn || btn.getAttribute('aria-expanded') === 'true') return;
+      btn.hidden = strip.scrollWidth <= strip.clientWidth + 1;
+    });
+  }
+
   function renderTree(): void {
     root.querySelector('#tree')!.innerHTML = tree();
+    markOverflow();
     root.querySelectorAll<HTMLElement>('[data-scope]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.scope === ui.scope)));
   }
 
@@ -205,6 +221,15 @@ export function dashboardView(ctx: Ctx): View {
     if (product) {
       const p = ctx.store.state.products.find((x) => x.id === product.dataset.product);
       if (p) openClassificationEditor(ctx, p);
+      return;
+    }
+    const wide = t.closest<HTMLElement>('[data-wide]');
+    if (wide) {
+      const key = wide.dataset.wide!;
+      if (ui.wide.has(key)) ui.wide.delete(key);
+      else ui.wide.add(key);
+      renderTree();
+      root.querySelector<HTMLElement>(`[data-wide="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
       return;
     }
     const products = t.closest<HTMLElement>('[data-products]');
@@ -272,6 +297,8 @@ export function dashboardView(ctx: Ctx): View {
         </div>`;
       root.addEventListener('click', onClick);
       renderAll();
+      // 画面幅が変わると収まる枚数も変わるので、測り直す
+      new ResizeObserver(() => markOverflow()).observe(root.querySelector('#tree')!);
     },
     update: () => renderAll(),
   };
