@@ -5,6 +5,9 @@ import { buildNodeRows, upsertResearch, type CategoryRow } from '../../core/rese
 import { GRADES, RESEARCH_STATUSES, type Grade, type ResearchStatus } from '../../core/types';
 import type { Ctx, NavParams, View } from '../context';
 import { download, fmt, h, link, makeMatcher, pager, qualityCell, stamp, toast } from '../dom';
+import type { SalesPeriod } from '../../core/media';
+import { openClassificationEditor } from '../editor';
+import { markOverflow, productsByNode, salesControl, thumbsHtml, thumbUi, toggleWide } from '../thumbs';
 
 type SortKey = 'path' | 'count' | 'rows' | 'grade' | 'status' | 'covered';
 
@@ -126,6 +129,10 @@ export function categoriesView(ctx: Ctx): View {
       const isOpen = f.open.has(r.node.key);
       return `<td class="lv"><button class="opener" data-open="${h(r.node.key)}" aria-expanded="${isOpen}" title="「${h(r.node.name)}」の下の階層を${isOpen ? '閉じる' : 'この場で開く'}">${isOpen ? '▼ 閉じる' : `▶ 開く（${fmt(r.node.children.length)}）`}</button></td>`;
     };
+    const st = ctx.store.state;
+    const under = productsByNode(st, ctx.store.d.classById);
+    const thumbs = (r: CategoryRow) =>
+      thumbsHtml(st, ctx.store.d.classById, r.node.key, under.get(r.node.key) ?? [], r.node.children.length ? (f.open.has(r.node.key) ? '下の階層を閉じる' : '下の階層を開く') : 'この階層の商品をすべて並べる');
     const body = rows
       .map(
         (r) => `<tr data-key="${h(r.node.key)}" class="d${r.path.length}${r.covered ? ' covered' : ''}">
@@ -135,6 +142,7 @@ export function categoriesView(ctx: Ctx): View {
           <td class="r">${r.node.children.length ? `<a href="#categories" data-drill="${h(r.node.key)}" title="このカテゴリーの配下だけを表示">${fmt(r.node.rows)}</a>` : fmt(r.node.rows)}</td>
           <td>${r.registered ? qualityCell(r.quality) : '<span class="dim" title="CSVにこの階層の行はありません（配下にだけ行があります）">—</span>'}${r.node.registered.length > 1 ? ` <span class="badge neutral" title="同じ階層パスがCSVに${r.node.registered.length}行あります">×${r.node.registered.length}</span>` : ''}</td>
           <td>${link(r.url, 'ランキング')}</td>
+          <td class="thumbs-cell"><div class="thumbs">${thumbs(r)}</div></td>
           <td><select data-status aria-label="リサーチステータス">${RESEARCH_STATUSES.map((s) => `<option${s === r.status ? ' selected' : ''}>${s}</option>`).join('')}</select></td>
           <td><input type="text" data-memo value="${h(r.memo)}" placeholder="メモ" aria-label="メモ"></td>
         </tr>`,
@@ -142,7 +150,7 @@ export function categoriesView(ctx: Ctx): View {
       .join('');
     return `<p class="note" id="c-summary" style="margin:0 0 8px">第${f.level}階層まで${f.open.size ? '＋個別に開いた階層' : ''}：<b class="num">${fmt(summary.total)}</b>件（CSVに行があるカテゴリー <b class="num" data-reg>${fmt(summary.registered)}</b>件${summary.total - summary.registered ? `・配下にだけ行がある上位階層 ${fmt(summary.total - summary.registered)}件` : ''}）</p>
       <div class="table-wrap"><table>
-      <thead><tr>${th('covered', '進出')}${th('path', '第一階層')}<th>第二階層</th><th>第三階層</th><th>第四階層</th>${th('count', '自社商品数', 'r')}${th('rows', '配下の登録数', 'r')}${th('grade', 'クオリティ')}<th>Amazon売れ筋</th>${th('status', 'リサーチ')}<th>メモ</th></tr></thead>
+      <thead><tr>${th('covered', '進出')}${th('path', '第一階層')}<th>第二階層</th><th>第三階層</th><th>第四階層</th>${th('count', '自社商品数', 'r')}${th('rows', '配下の登録数', 'r')}${th('grade', 'クオリティ')}<th>Amazon売れ筋</th><th>登録されている自社商品</th>${th('status', 'リサーチ')}<th>メモ</th></tr></thead>
       <tbody>${body}</tbody></table>${current.length ? '' : '<div class="empty">条件に合うカテゴリーがありません。絞り込みを緩めてください。</div>'}</div>${pager(current.length, f.page, f.size)}`;
   }
 
@@ -150,7 +158,7 @@ export function categoriesView(ctx: Ctx): View {
     const level1 = [...new Set(ctx.store.state.categories.map((c) => c.path[0]))].sort((a, b) => a.localeCompare(b, 'ja'));
     const qualities = [...new Set(ctx.store.state.categories.map((c) => c.quality))].sort((a, b) => a.localeCompare(b, 'ja'));
     root.innerHTML = `
-      <div class="page-head"><div><h1>カテゴリー分析</h1><p>未進出＝そのカテゴリーと配下に、現在の自社商品が1件も分類されていない状態</p></div>
+      <div class="page-head"><div><h1>カテゴリー分析</h1><p>商品のないカテゴリーも含めた全体の一覧。未進出＝そのカテゴリーと配下に、現在の自社商品が1件も分類されていない状態</p></div>
         <div class="row"><button class="btn primary" data-act="ab">A・B評価の未進出を表示</button><button class="btn" data-act="reset">条件をリセット</button><button class="btn" data-act="csv">表示中をCSV出力</button></div></div>
       <section class="panel" style="margin-bottom:12px">
         <div class="filters">
@@ -164,6 +172,7 @@ export function categoriesView(ctx: Ctx): View {
           <label class="field">リサーチ<select id="c-status"><option value="">すべて</option>${RESEARCH_STATUSES.map((s) => `<option>${s}</option>`).join('')}</select></label>
           <label class="field">商品数（以上）<input type="number" id="c-min" min="0" style="width:84px" placeholder="0"></label>
           <label class="field" style="flex:1;min-width:200px">キーワード<input type="search" id="c-q" placeholder="カテゴリー名・クオリティ・メモ"></label>
+          <div class="field" id="c-sales">${salesControl(ctx.store.state)}</div>
         </div>
         <div id="c-prefix" style="margin-top:8px"></div>
       </section>
@@ -187,7 +196,29 @@ export function categoriesView(ctx: Ctx): View {
 
   const renderTable = (): void => {
     root.querySelector('#c-table')!.innerHTML = table();
+    markOverflow(root);
   };
+
+  /** 表を描き直しても、見ていた位置（表の中と画面全体のスクロール）を変えない。 */
+  function renderKeepingScroll(focus?: string): void {
+    const wrap = root.querySelector('.table-wrap');
+    const main = root.closest('.main');
+    const pos = { top: wrap?.scrollTop ?? 0, left: wrap?.scrollLeft ?? 0, main: main?.scrollTop ?? 0 };
+    renderTable();
+    const next = root.querySelector('.table-wrap');
+    if (next) {
+      next.scrollTop = pos.top;
+      next.scrollLeft = pos.left;
+    }
+    if (main) main.scrollTop = pos.main;
+    if (focus) root.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
+  }
+
+  function toggleOpen(key: string): void {
+    if (f.open.has(key)) {
+      for (const k of [...f.open]) if (k === key || k.startsWith(key + '\u001f')) f.open.delete(k);
+    } else f.open.add(key);
+  }
 
   function exportCsv(): void {
     const head = ['第一階層', '第二階層', '第三階層', '第四階層', '自社商品数', '進出状況', '評価', 'クオリティ', 'Amazon売れ筋ランキングURL', 'リサーチステータス', 'メモ', 'CSV No'];
@@ -208,26 +239,31 @@ export function categoriesView(ctx: Ctx): View {
       e.preventDefault();
       return ctx.go('products', { prefix: prod.dataset.products!.split('\u001f'), status: 'all' });
     }
+    // 右側の自社商品：サムネイルで分類の編集、「全n件」「全展開」はその場で開閉
+    const thumb = t.closest<HTMLElement>('[data-product]');
+    if (thumb) {
+      const p = ctx.store.state.products.find((x) => x.id === thumb.dataset.product);
+      if (p) openClassificationEditor(ctx, p);
+      return;
+    }
+    const wide = t.closest<HTMLElement>('[data-wide]');
+    if (wide) {
+      toggleWide(wide.dataset.wide!);
+      return renderKeepingScroll(`.pwide[data-wide="${CSS.escape(wide.dataset.wide!)}"]`);
+    }
+    const more = t.closest<HTMLElement>('[data-more]');
+    if (more) {
+      const key = more.dataset.more!;
+      if (ctx.store.d.index.nodes.get(key)?.children.length) toggleOpen(key);
+      else toggleWide(key);
+      return renderKeepingScroll(`[data-more="${CSS.escape(key)}"]`);
+    }
     const opener = t.closest<HTMLElement>('[data-open]');
     if (opener) {
       // その行の下の階層だけを、その場で開閉する（ページ位置はそのまま）
       const key = opener.dataset.open!;
-      if (f.open.has(key)) {
-        for (const k of [...f.open]) if (k === key || k.startsWith(key + '\u001f')) f.open.delete(k);
-      } else f.open.add(key);
-      // 表を描き直しても、見ていた位置（表の中と画面全体のスクロール）を変えない
-      const wrap = root.querySelector('.table-wrap');
-      const main = root.closest('.main');
-      const pos = { top: wrap?.scrollTop ?? 0, left: wrap?.scrollLeft ?? 0, main: main?.scrollTop ?? 0 };
-      renderTable();
-      const next = root.querySelector('.table-wrap');
-      if (next) {
-        next.scrollTop = pos.top;
-        next.scrollLeft = pos.left;
-      }
-      if (main) main.scrollTop = pos.main;
-      root.querySelector<HTMLElement>(`[data-open="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
-      return;
+      toggleOpen(key);
+      return renderKeepingScroll(`[data-open="${CSS.escape(key)}"]`);
     }
     const level = t.closest<HTMLElement>('[data-level]');
     const drill = t.closest<HTMLElement>('[data-drill]');
@@ -278,6 +314,10 @@ export function categoriesView(ctx: Ctx): View {
 
   function onInput(e: Event): void {
     const t = e.target as HTMLInputElement | HTMLSelectElement;
+    if (t.id === 'sales-period') {
+      thumbUi.period = t.value as SalesPeriod;
+      return renderKeepingScroll();
+    }
     if (t.id === 'c-q') f.query = t.value;
     else if (t.id === 'c-min') f.minCount = t.value;
     else if (t.id === 'c-quality') f.quality = t.value;
@@ -308,6 +348,8 @@ export function categoriesView(ctx: Ctx): View {
       root.addEventListener('click', onClick);
       root.addEventListener('input', onInput);
       root.addEventListener('change', onChange);
+      // 画面幅が変わると収まる枚数も変わるので、測り直す
+      new ResizeObserver(() => markOverflow(root)).observe(root);
     },
     update() {
       shell();

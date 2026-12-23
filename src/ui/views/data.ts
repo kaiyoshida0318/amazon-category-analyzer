@@ -322,7 +322,7 @@ export function dataView(ctx: Ctx, samples: { amazon: string; rakuten: string } 
         </section>
 
         <section class="panel" id="junkai-panel"><h2>商品URL巡回くん連携</h2>
-          <p class="note">商品URL巡回くんのランキングタブに登録したAmazonカテゴリーに、ダッシュボードのカテゴリーツリーで「巡回くん」マークを付けます。巡回くんのデータを読むだけで、こちらから書き換えることはありません。この画面を開いたとき・戻ってきたときに自動で読み直します（巡回くんで保存してから反映まで数分かかることがあります）。</p>
+          <p class="note">商品URL巡回くんのランキングタブに登録したAmazonカテゴリーに、「商品出品分」のカテゴリーツリーで「巡回くん」マークを付けます。巡回くんのデータを読むだけで、こちらから書き換えることはありません。この画面を開いたとき・戻ってきたときに自動で読み直します（巡回くんで保存してから反映まで数分かかることがあります）。</p>
           <div class="filters">
             <label class="field" style="flex:1;min-width:320px">商品URL巡回くんのURL
               <input type="url" id="junkai-url" value="${h(junkai.state.url)}" placeholder="${h(DEFAULT_JUNKAI_URL)}" spellcheck="false"></label>

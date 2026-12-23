@@ -27,7 +27,7 @@ const sampleOf = (name: string) => Object.entries(sampleFiles).find(([k]) => k.i
 const samples = sampleOf('amazon') && sampleOf('rakuten') ? { amazon: sampleOf('amazon')!, rakuten: sampleOf('rakuten')! } : null;
 
 const VIEWS: { id: ViewId; label: string; group?: string }[] = [
-  { id: 'dashboard', label: 'ダッシュボード', group: '分析' },
+  { id: 'dashboard', label: '商品出品分', group: '分析' },
   { id: 'categories', label: 'カテゴリー分析' },
   { id: 'products', label: '自社商品' },
   { id: 'genres', label: 'ジャンル対応表' },
@@ -64,7 +64,7 @@ async function start(): Promise<void> {
   // 上部の帯：左＝ロゴとバージョン、右＝データの状態・インポート・チーム共有。
   // その下：左の列＝集計（全画面共通）、右＝メニューのタブと各画面
   app.innerHTML = `<header class="top">
-      <a href="#dashboard" class="logo" aria-label="カテゴリ分析くん ダッシュボードへ"><img src="${logoUrl}" alt="カテゴリ分析くん" width="819" height="105"></a>
+      <a href="#dashboard" class="logo" aria-label="カテゴリ分析くん 商品出品分へ"><img src="${logoUrl}" alt="カテゴリ分析くん" width="819" height="105"></a>
       <span class="ver" title="ビルド日 ${h(__BUILD_DATE__)}">v${h(__APP_VERSION__)}</span>
       <span class="spacer"></span>
       <div class="top-info" id="foot"></div>
@@ -120,7 +120,7 @@ async function start(): Promise<void> {
     const item = (id: ViewId, label: string) =>
       `<a class="navitem${id === active ? ' on' : ''}" href="#${id}" ${id === active ? 'aria-current="page"' : ''}>${label}${id === 'genres' && missingGenres ? `<span class="pill" title="対応表に未登録のジャンルが${missingGenres}種あります">未登録 ${missingGenres}</span>` : ''}</a>`;
     kpiBox.innerHTML = hasData(s)
-      ? `${item('dashboard', 'ダッシュボード')}<div class="kpi-group">${kpis(open, active)}</div><div class="nav-bottom">${item('genres', 'ジャンル対応表')}${item('candidates', '商品候補')}${item('data', 'データ更新')}</div>`
+      ? `${item('dashboard', '商品出品分')}<div class="kpi-group">${kpis(open, active)}</div><div class="nav-bottom">${item('genres', 'ジャンル対応表')}${item('candidates', '商品候補')}${item('data', 'データ更新')}</div>`
       : `<div class="nav-bottom" style="margin-top:0">${item('data', 'データ更新')}</div>`;
     syncBox.innerHTML = syncPanel();
   }
