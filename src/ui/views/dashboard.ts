@@ -1,5 +1,5 @@
 /** ダッシュボード：集計・カテゴリーツリー（自社商品のサムネイル付き）・グラフ。 */
-import { bestQuality, formatPath, keyToPath, pathKey, rankingLink, type TreeNode } from '../../core/categories';
+import { bestQuality, formatPath, pathKey, rankingLink, type TreeNode } from '../../core/categories';
 import { imageUrl } from '../../core/products';
 import { GRADES, type Grade, type Product } from '../../core/types';
 import type { Ctx, View } from '../context';
@@ -84,7 +84,7 @@ export function dashboardView(ctx: Ctx): View {
       })
       .join('');
     // 件数は左端に固定幅で置く（サムネイルの並び始めを行ごとにそろえるため）
-    const total = `<button class="pmore" data-products="${h(n.key)}" title="この階層の商品を一覧で見る">全${fmt(list.length)}件</button>`;
+    const total = `<button class="pmore" data-products="${h(n.key)}" title="${n.children.length ? (ui.expanded.has(n.key) ? '下の階層を閉じる' : '下の階層を開く') : 'この階層の商品をすべて並べる'}">全${fmt(list.length)}件</button>`;
     // 件数の右に「全展開」。1行に収まらない行でだけ見せる（収まるかどうかは描画後に測る）。
     const spread = `<button class="pwide" data-wide="${h(n.key)}" aria-expanded="${wide}" ${wide || list.length > THUMB_LIMIT ? '' : 'hidden'} title="${wide ? '1行に戻す' : 'この階層の商品をすべてこの場に並べる'}">${wide ? 'たたむ' : '全展開'}</button>`;
     return `${total}${spread}<div class="strip${wide ? ' wrap' : ''}">${cells}</div>`;
@@ -234,8 +234,14 @@ export function dashboardView(ctx: Ctx): View {
     }
     const products = t.closest<HTMLElement>('[data-products]');
     if (products) {
-      e.preventDefault();
-      return ctx.go('products', { prefix: keyToPath(products.dataset.products!), status: 'all' });
+      // 別ページへは移らず、左端の ▶ と同じくその場で開閉する。
+      // 下の階層が無い行は、商品のサムネイルをその場に全部並べる。
+      const key = products.dataset.products!;
+      if (d().index.nodes.get(key)?.children.length) ui.expanded.has(key) ? ui.expanded.delete(key) : ui.expanded.add(key);
+      else ui.wide.has(key) ? ui.wide.delete(key) : ui.wide.add(key);
+      renderTree();
+      root.querySelector<HTMLElement>(`[data-products="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+      return;
     }
     // 外部リンクはそのまま開く（行の開閉はしない）
     if (t.closest('[data-ext]')) return;
