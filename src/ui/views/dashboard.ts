@@ -1,6 +1,8 @@
 /** 商品出品分（旧ダッシュボード）：集計・カテゴリーツリー（自社商品のサムネイル付き）・グラフ。 */
 import { bestQuality, formatPath, keyToPath, rankingLink, type TreeNode } from '../../core/categories';
-import { matchJunkai, type JunkaiIndex } from '../../core/junkai';
+import type { JunkaiIndex } from '../../core/junkai';
+import { applyCols, colEditorRow, handleColEvent, isColEditorOpen, toggleColEditor } from '../colwidths';
+import { junkaiIndex, junkaiMark } from '../junkaiMark';
 import { junkai } from '../../junkai';
 import type { SalesPeriod } from '../../core/media';
 import { imageUrl } from '../../core/products';
@@ -56,25 +58,7 @@ export function dashboardView(ctx: Ctx): View {
     ui.scope === 'all' ? true : ui.scope === 'active' ? n.count > 0 : ui.scope === 'junkai' ? jk().byNode.has(n.key) : hasUncovered(n);
 
   // ---- 商品URL巡回くんとの連動 ----
-  let jkMemo: { index: unknown; entries: unknown; value: JunkaiIndex } | null = null;
-  function jk(): JunkaiIndex {
-    const index = d().index;
-    const entries = junkai.state.entries;
-    if (!jkMemo || jkMemo.index !== index || jkMemo.entries !== entries) jkMemo = { index, entries, value: matchJunkai(index.roots, entries) };
-    return jkMemo.value;
-  }
-  /** カテゴリー名の右に出す「巡回くん」マーク。押すと巡回くんが開く。 */
-  function junkaiMark(n: TreeNode): string {
-    const m = jk().byNode.get(n.key);
-    if (!m) return '';
-    if (m.own.length) {
-      const picks = m.own.reduce((a, e) => a + e.picks, 0);
-      const tabs = [...new Set(m.own.map((e) => (e.tab === 'amazon' ? 'amazonランキング' : '楽天ランキング')))].join('・');
-      const tip = tipAttr('商品URL巡回くんに登録済み', [`タブ：${tabs}`, `拾った商品：${picks}件`, ...(m.below ? [`下の階層にも ${m.below}件 登録あり`] : []), 'クリックで巡回くんを開く']);
-      return `<a class="jk" href="${h(junkai.state.url)}" target="_blank" rel="noopener noreferrer" data-ext ${tip} aria-label="${h(n.name)}は商品URL巡回くんに登録済み。巡回くんを開く"><span aria-hidden="true">↻</span>巡回くん${picks ? `<b>${fmt(picks)}</b>` : ''}</a>`;
-    }
-    return `<span class="jk sub" ${tipAttr('下の階層が商品URL巡回くんに登録されています', [`${m.below}カテゴリー`, '行を開くと確認できます'])}><span aria-hidden="true">↻</span>下に${fmt(m.below)}</span>`;
-  }
+  const jk = (): JunkaiIndex => junkaiIndex(d().index);
   function junkaiHint(): string {
     const st = junkai.state;
     if (!st.url) return '';
@@ -115,8 +99,8 @@ export function dashboardView(ctx: Ctx): View {
             ${kids.length ? `<button class="tw" data-toggle="${h(n.key)}" aria-label="${open ? '折りたたむ' : '展開する'}">${open ? '▼' : '▶'}</button>` : '<span class="tw"></span>'}
             <span class="lv">${n.depth}</span><span class="t" title="${h(formatPath(n.path))}">${h(n.name)}</span>
             ${q && q.grade !== '未' ? gradeBadge(q.grade) : ''}
-            ${junkaiMark(n)}
           </div>
+          <div class="jkc">${junkaiMark(d().index, n)}</div>
           <div class="amz">${amazonLink(n)}</div>
           <div class="r">${fmt(n.rows)}</div>
           <div class="r cnt${n.count ? '' : ' zero'}">${n.count ? `<a href="#products" data-products="${h(n.key)}" title="この階層の商品一覧へ">${fmt(n.count)}</a>` : '0'}</div>
@@ -127,7 +111,8 @@ export function dashboardView(ctx: Ctx): View {
     };
     const body = [...d().index.roots].sort(byCount).map(rec).join('');
     return (
-      `<div class="tree-row head"><div style="padding-left:34px">カテゴリー名<span class="lv-legend" aria-label="階層の色分け"><span class="lv">1</span>第1<span class="lv">2</span>第2<span class="lv">3</span>第3<span class="lv">4</span>第4階層</span></div><div class="amz">ランキング</div><div class="r">登録数</div><div class="r">自社商品</div><div class="r">構成比</div><div>登録されている自社商品</div></div>` +
+      `<div class="tree-row head"><div style="padding-left:34px">カテゴリー名<span class="lv-legend" aria-label="階層の色分け"><span class="lv">1</span>第1<span class="lv">2</span>第2<span class="lv">3</span>第3<span class="lv">4</span>第4階層</span></div><div class="jkc">巡回くん</div><div class="amz">ランキング</div><div class="r">登録数</div><div class="r">自社商品</div><div class="r">構成比</div><div>登録されている自社商品</div></div>` +
+      colEditorRow('dash') +
       (body || '<div class="empty">該当するカテゴリーがありません</div>')
     );
   }
@@ -190,7 +175,9 @@ export function dashboardView(ctx: Ctx): View {
   /** 1行に収まっていない行にだけ「全展開」を出す。 */
   function renderTree(): void {
     root.querySelector('#tree')!.innerHTML = tree();
+    applyCols(root.querySelector<HTMLElement>('#tree')!, 'dash');
     markOverflow(root);
+    root.querySelector('[data-act="colw"]')?.setAttribute('aria-pressed', String(isColEditorOpen('dash')));
     root.querySelectorAll<HTMLElement>('[data-scope]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.scope === ui.scope)));
   }
 
@@ -213,6 +200,12 @@ export function dashboardView(ctx: Ctx): View {
 
   function onClick(e: MouseEvent): void {
     const t = e.target as HTMLElement;
+    const col = handleColEvent(e, root.querySelector<HTMLElement>('#tree')!, 'dash');
+    if (col) {
+      if (col === 'rerender') renderTree();
+      else markOverflow(root);
+      return;
+    }
     const product = t.closest<HTMLElement>('[data-product]');
     if (product) {
       const p = ctx.store.state.products.find((x) => x.id === product.dataset.product);
@@ -266,6 +259,10 @@ export function dashboardView(ctx: Ctx): View {
     }
     const act = t.closest<HTMLElement>('[data-act]')?.dataset.act;
     if (!act) return;
+    if (act === 'colw') {
+      toggleColEditor('dash');
+      return renderTree();
+    }
     if (act === 'expand-1') {
       ui.expanded = new Set(d().index.roots.filter(inScope).map((n) => n.key));
       renderTree();
@@ -294,6 +291,7 @@ export function dashboardView(ctx: Ctx): View {
               <button class="btn small" data-act="expand-1">第2階層まで</button>
               <button class="btn small" data-act="expand-all">すべて展開</button>
               <button class="btn small" data-act="collapse">折りたたむ</button>
+              <button class="btn small" data-act="colw" title="列の幅を調整する">列幅</button>
             </div>
           </div>
           <div class="tree" id="tree" role="tree"></div>
@@ -304,7 +302,11 @@ export function dashboardView(ctx: Ctx): View {
           <section class="panel"><h2>進出済み・未進出の比較</h2><p class="note">クオリティ評価ごとのユニークカテゴリー数。</p><div id="ch-cov"></div></section>
         </div>`;
       root.addEventListener('click', onClick);
+      root.addEventListener('input', (e) => {
+        if (handleColEvent(e, root.querySelector<HTMLElement>('#tree')!, 'dash')) markOverflow(root);
+      });
       root.addEventListener('change', (e) => {
+        if (handleColEvent(e, root.querySelector<HTMLElement>('#tree')!, 'dash')) return markOverflow(root);
         const sel = (e.target as HTMLElement).closest<HTMLSelectElement>('#sales-period');
         if (!sel) return;
         thumbUi.period = sel.value as SalesPeriod;

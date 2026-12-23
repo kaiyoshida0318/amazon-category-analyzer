@@ -421,3 +421,24 @@ td.thumbs-cell .thumbs:empty::after { content: '—'; color: #a5afbf; }
 .lvcount[data-lv='2'] { --lvc: #1b64be; }
 .lvcount[data-lv='3'] { --lvc: #0e8a8a; }
 .lvcount[data-lv='4'] { --lvc: #8a5cc7; }
+
+/* 列幅は調整できる（未指定の列は各画面の初期値） */
+#tree .tree-row { grid-template-columns: var(--cols, minmax(260px, 27%) 92px 78px 64px 72px 64px minmax(0, 1fr)); }
+#c-table .tree-row.crow, #c-table .tree-row.colw-row { grid-template-columns: var(--cols, minmax(300px, 30%) 190px 92px 78px minmax(0, 1fr)); }
+/* 「巡回くん」の列：マークを縦にそろえる */
+.tree-row .jkc { text-align: center; white-space: nowrap; overflow: hidden; }
+.tree-row .jkc .jk { margin-left: 0; }
+.tree-row > div { min-width: 0; }
+/* 列幅の調整欄（見出しのすぐ下） */
+.tree-row.colw-row { background: #fff8ec; border-bottom: 1px solid #f0d9ae; cursor: default; min-height: 0; padding-top: 6px; padding-bottom: 6px; align-items: start; box-shadow: none; }
+.tree-row.colw-row:hover { background: #fff8ec; }
+.colw-cell { display: flex; flex-direction: column; gap: 3px; align-items: stretch; padding: 0 3px; border-left: 1px solid #f0d9ae; }
+.colw-cell:first-child { border-left: 0; }
+.colw-cell input { width: 100%; min-width: 0; height: 26px; padding: 0 4px; text-align: center; font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; border: 1px solid #e3c98f; border-radius: 5px; background: #fff; }
+.colw-btns { display: flex; gap: 3px; justify-content: center; }
+.colw-btns button { flex: 1; max-width: 34px; height: 20px; padding: 0; border: 1px solid #e3c98f; border-radius: 4px; background: #fff; color: #9a6a00; font-weight: 700; cursor: pointer; line-height: 1; }
+.colw-btns button:hover { background: #ffefcf; }
+.colw-cell.last { flex-direction: row; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; padding-top: 4px; }
+.colw-sum { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; margin-right: auto; padding-left: 6px; }
+.colw-sum b { color: var(--ink); }
+[data-act='colw'][aria-pressed='true'] { background: var(--navy); border-color: var(--navy); color: #fff; }

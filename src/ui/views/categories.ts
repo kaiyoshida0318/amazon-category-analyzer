@@ -6,7 +6,9 @@ import { RESEARCH_STATUSES, type Grade, type ResearchStatus } from '../../core/t
 import type { Ctx, NavParams, View } from '../context';
 import { download, fmt, h, makeMatcher, pager, stamp, toast } from '../dom';
 import type { SalesPeriod } from '../../core/media';
+import { applyCols, colEditorRow, handleColEvent, isColEditorOpen, toggleColEditor } from '../colwidths';
 import { openClassificationEditor } from '../editor';
+import { junkaiMark } from '../junkaiMark';
 import { markOverflow, productsByNode, salesControl, thumbsHtml, thumbUi, toggleWide } from '../thumbs';
 
 type SortKey = 'path' | 'count' | 'rows' | 'grade' | 'status' | 'covered';
@@ -148,6 +150,7 @@ export function categoriesView(ctx: Ctx): View {
             ${r.covered ? '' : '<span class="untag" title="このカテゴリーと配下に自社商品がありません">未進出</span>'}
           </div>
           <div class="lvcounts">${below(r)}</div>
+          <div class="jkc">${junkaiMark(ctx.store.d.index, r.node)}</div>
           <div class="amz">${amazon(r)}</div>
           <div class="thumbs">${thumbs(r)}</div>
         </div>`,
@@ -155,8 +158,8 @@ export function categoriesView(ctx: Ctx): View {
       .join('');
     return `<p class="note" id="c-summary" style="margin:0 0 8px">第${f.level}階層まで${f.open.size ? '＋個別に開いた階層' : ''}：<b class="num">${fmt(summary.total)}</b>件（CSVに行があるカテゴリー <b class="num" data-reg>${fmt(summary.registered)}</b>件${summary.total - summary.registered ? `・配下にだけ行がある上位階層 ${fmt(summary.total - summary.registered)}件` : ''}）</p>
       <section class="panel flush"><div class="table-wrap ctree" role="table">
-      <div class="tree-row crow head" role="row"><div style="padding-left:34px">カテゴリー名<span class="lv-legend" aria-label="階層の色分け"><span class="lv">1</span>第1<span class="lv">2</span>第2<span class="lv">3</span>第3<span class="lv">4</span>第4階層</span></div><div title="その行より下の階層で、自社商品があるカテゴリーの数／全カテゴリーの数">下の階層の進出数</div><div class="amz">ランキング</div><div>登録されている自社商品</div></div>
-      ${body}${current.length ? '' : '<div class="empty">条件に合うカテゴリーがありません。絞り込みを緩めてください。</div>'}</div></section>${pager(current.length, f.page, f.size)}`;
+      <div class="tree-row crow head" role="row"><div style="padding-left:34px">カテゴリー名<span class="lv-legend" aria-label="階層の色分け"><span class="lv">1</span>第1<span class="lv">2</span>第2<span class="lv">3</span>第3<span class="lv">4</span>第4階層</span></div><div title="その行より下の階層で、自社商品があるカテゴリーの数／全カテゴリーの数">下の階層の進出数</div><div class="jkc">巡回くん</div><div class="amz">ランキング</div><div>登録されている自社商品</div></div>
+      ${colEditorRow('cat')}${body}${current.length ? '' : '<div class="empty">条件に合うカテゴリーがありません。絞り込みを緩めてください。</div>'}</div></section>${pager(current.length, f.page, f.size)}`;
   }
 
   /** 階層ごとの「進出済み／全体」のカテゴリー数（その階層より下の分）。 */
@@ -182,7 +185,7 @@ export function categoriesView(ctx: Ctx): View {
     const level1 = [...new Set(ctx.store.state.categories.map((c) => c.path[0]))].sort((a, b) => a.localeCompare(b, 'ja'));
     root.innerHTML = `
       <div class="page-head"><div><h1>カテゴリー分析</h1><p>商品のないカテゴリーも含めた全体の一覧。未進出＝そのカテゴリーと配下に、現在の自社商品が1件も分類されていない状態</p></div>
-        <div class="row"><button class="btn" data-act="reset">条件をリセット</button><button class="btn" data-act="csv">表示中をCSV出力</button></div></div>
+        <div class="row"><button class="btn" data-act="reset">条件をリセット</button><button class="btn" data-act="colw" title="列の幅を調整する">列幅</button><button class="btn" data-act="csv">表示中をCSV出力</button></div></div>
       <section class="panel" style="margin-bottom:12px">
         <div class="filters">
           <div class="field">表示する階層<div class="seg" role="group" aria-label="表示する階層">
@@ -208,7 +211,9 @@ export function categoriesView(ctx: Ctx): View {
 
   const renderTable = (): void => {
     root.querySelector('#c-table')!.innerHTML = table();
+    applyCols(root.querySelector<HTMLElement>('#c-table')!, 'cat');
     markOverflow(root);
+    root.querySelector('[data-act="colw"]')?.setAttribute('aria-pressed', String(isColEditorOpen('cat')));
   };
 
   /** 表を描き直しても、見ていた位置（表の中と画面全体のスクロール）を変えない。 */
@@ -241,6 +246,16 @@ export function categoriesView(ctx: Ctx): View {
 
   function onClick(e: MouseEvent): void {
     const t = e.target as HTMLElement;
+    const col = handleColEvent(e, root.querySelector<HTMLElement>('#c-table')!, 'cat');
+    if (col) {
+      if (col === 'rerender') renderKeepingScroll();
+      else markOverflow(root);
+      return;
+    }
+    if (t.closest('[data-act="colw"]')) {
+      toggleColEditor('cat');
+      return renderKeepingScroll();
+    }
     const cov = t.closest<HTMLElement>('[data-cov]');
     const g = t.closest<HTMLElement>('[data-g]');
     const sort = t.closest<HTMLElement>('[data-sort]');
@@ -327,6 +342,7 @@ export function categoriesView(ctx: Ctx): View {
   }
 
   function onInput(e: Event): void {
+    if (handleColEvent(e, root.querySelector<HTMLElement>('#c-table')!, 'cat')) return markOverflow(root);
     const t = e.target as HTMLInputElement | HTMLSelectElement;
     if (t.id === 'sales-period') {
       thumbUi.period = t.value as SalesPeriod;
@@ -344,6 +360,7 @@ export function categoriesView(ctx: Ctx): View {
 
   /** 行内のステータス・メモは即保存する。表は描き直さない（入力中のフォーカスを保つ）。 */
   function onChange(e: Event): void {
+    if (handleColEvent(e, root.querySelector<HTMLElement>('#c-table')!, 'cat')) return markOverflow(root);
     const t = e.target as HTMLInputElement | HTMLSelectElement;
     const key = t.closest<HTMLElement>('tr[data-key]')?.dataset.key;
     if (!key || !(t.matches('[data-status]') || t.matches('[data-memo]'))) return;
