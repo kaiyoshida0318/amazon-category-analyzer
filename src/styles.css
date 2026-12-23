@@ -404,7 +404,8 @@ td.thumbs-cell .thumbs:empty::after { content: '—'; color: #a5afbf; }
 
 /* カテゴリー分析：商品出品分と同じツリーの見た目（白背景） */
 .panel.flush { padding: 0 14px 6px; }
-.ctree { overflow: visible; }
+/* 高さの上限をなくし、行が増えたぶんだけ枠ごと伸ばす（上限を残すと、行が枠の外にはみ出して下の表示と重なる） */
+.table-wrap.ctree { overflow: visible; max-height: none; min-height: 0; border: 0; border-radius: 0; }
 .tree-row.crow { grid-template-columns: minmax(300px, 30%) 190px 78px minmax(0, 1fr); cursor: default; }
 .tree-row.crow.head { top: 0; }
 .tree-row.crow .tw { flex: none; width: 18px; text-align: center; }
