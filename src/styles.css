@@ -386,3 +386,18 @@ td.thumbs-cell .thumbs:empty::after { content: '—'; color: #a5afbf; }
 
 /* 「その他 n件」は商品の並びに続けず、欄の右端に固定する */
 .thumbs > .pothers-chip { margin-left: auto; }
+
+/* 階層ごとの色：番号を色つきで囲み、カテゴリー名の下に同じ色の線を引く */
+.tree-row { --lvc: #16284d; }
+.tree-row[aria-level='2'] { --lvc: #1b64be; }
+.tree-row[aria-level='3'] { --lvc: #0e8a8a; }
+.tree-row[aria-level='4'] { --lvc: #8a5cc7; }
+.tree-name .lv, .lv-legend .lv { min-width: 17px; padding: 1px 4px; border: 0; border-radius: 4px; background: var(--lvc); color: #fff; font-size: 10.5px; font-weight: 700; line-height: 1.4; text-align: center; }
+.tree-name span.t { padding: 2px 2px 2px 0; border-bottom: 2px solid var(--lvc); }
+.tree-row[aria-level='1'] .tree-name span.t { border-bottom-width: 3px; }
+.lv-legend { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; font-weight: 400; }
+.lv-legend .lv { flex: none; }
+.lv-legend .lv:nth-of-type(1) { --lvc: #16284d; }
+.lv-legend .lv:nth-of-type(2) { --lvc: #1b64be; }
+.lv-legend .lv:nth-of-type(3) { --lvc: #0e8a8a; }
+.lv-legend .lv:nth-of-type(4) { --lvc: #8a5cc7; }

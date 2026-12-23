@@ -127,7 +127,7 @@ export function dashboardView(ctx: Ctx): View {
     };
     const body = [...d().index.roots].sort(byCount).map(rec).join('');
     return (
-      `<div class="tree-row head"><div style="padding-left:34px">カテゴリー名</div><div class="amz">ランキング</div><div class="r">登録数</div><div class="r">自社商品</div><div class="r">構成比</div><div>登録されている自社商品</div></div>` +
+      `<div class="tree-row head"><div style="padding-left:34px">カテゴリー名<span class="lv-legend" aria-label="階層の色分け"><span class="lv">1</span>第1<span class="lv">2</span>第2<span class="lv">3</span>第3<span class="lv">4</span>第4階層</span></div><div class="amz">ランキング</div><div class="r">登録数</div><div class="r">自社商品</div><div class="r">構成比</div><div>登録されている自社商品</div></div>` +
       (body || '<div class="empty">該当するカテゴリーがありません</div>')
     );
   }
