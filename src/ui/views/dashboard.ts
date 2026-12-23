@@ -73,7 +73,8 @@ export function dashboardView(ctx: Ctx): View {
   // ---- ツリー ----
   function thumbs(n: TreeNode): string {
     const title = n.children.length ? (ui.expanded.has(n.key) ? '下の階層を閉じる' : '下の階層を開く') : 'この階層の商品をすべて並べる';
-    return thumbsHtml(ctx.store.state, d().classById, n.key, productsUnder.get(n.key) ?? [], title);
+    const expanded = ui.expanded.has(n.key) && n.children.some(inScope);
+    return thumbsHtml(ctx.store.state, d().classById, n.key, productsUnder.get(n.key) ?? [], title, expanded);
   }
 
   /**

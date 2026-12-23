@@ -63,7 +63,10 @@ export function productsByNode(s: AppState, classById: Map<string, Classificatio
  * 1行ぶんのサムネイル。
  * moreTitle: 左端の「全n件」ボタンの説明（押したときの動きは画面側で決める）。
  */
-export function thumbsHtml(s: AppState, classById: Map<string, Classification>, key: string, list: Product[], moreTitle: string): string {
+export function thumbsHtml(s: AppState, classById: Map<string, Classification>, key: string, all: Product[], moreTitle: string, expanded = false): string {
+  // 下の階層を開いている行では、下の行に出る商品を重ねて出さない。
+  // その階層に直接分類された商品（下のどの行にも出ないもの）だけを残す。
+  const list = expanded ? all.filter((p) => pathKey(classById.get(p.id)?.categoryPath ?? []) === key) : all;
   if (!list.length) return '';
   const wide = thumbUi.wide.has(key);
   const sales = hasSales(s);
@@ -100,7 +103,7 @@ export function thumbsHtml(s: AppState, classById: Map<string, Classification>, 
       ? `<div class="pothers"><span class="pothers-h">その他 ${fmt(minor.length)}件<small>${yen(SMALL_SALES)}未満</small></span>${minor.map(cell(true)).join('')}</div>`
       : `<button class="pothers-chip" data-wide="${h(key)}" title="${PERIOD_LABEL[thumbUi.period]}の売上が${yen(SMALL_SALES)}未満の商品。押すとこの場に並べます">その他<b>${fmt(minor.length)}</b>件</button>`;
   // 件数は左端に固定幅で置く（サムネイルの並び始めを行ごとにそろえるため）
-  const total = `<button class="pmore" data-more="${h(key)}" title="${h(moreTitle)}">全${fmt(list.length)}件</button>`;
+  const total = `<button class="pmore" data-more="${h(key)}" title="${h(expanded ? `この階層に直接分類された商品（下の階層の商品は下の行に出ています）。${moreTitle}` : moreTitle)}">${expanded ? '直下' : '全'}${fmt(list.length)}件</button>`;
   // 件数の右に「全展開」。1行に収まらない行でだけ見せる（収まるかどうかは描画後に測る）。
   const spread = `<button class="pwide" data-wide="${h(key)}" aria-expanded="${wide}" ${wide || main.length > THUMB_LIMIT ? '' : 'hidden'} title="${wide ? '1行に戻す' : 'この階層の商品をすべてこの場に並べる'}">${wide ? 'たたむ' : '全展開'}</button>`;
   return `${total}${spread}<div class="strip${wide ? ' wrap' : ''}">${cells}${wide ? others : ''}</div>${wide ? '' : others}`;

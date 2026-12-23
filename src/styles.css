@@ -442,3 +442,7 @@ td.thumbs-cell .thumbs:empty::after { content: '—'; color: #a5afbf; }
 .colw-sum { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; margin-right: auto; padding-left: 6px; }
 .colw-sum b { color: var(--ink); }
 [data-act='colw'][aria-pressed='true'] { background: var(--navy); border-color: var(--navy); color: #fff; }
+
+/* カテゴリー名のあたりを押しても開閉できる行 */
+.tree-row.crow.can-open .tree-name { cursor: pointer; align-self: stretch; }
+.tree-row.crow.can-open .tree-name:hover span.t { color: var(--accent); }

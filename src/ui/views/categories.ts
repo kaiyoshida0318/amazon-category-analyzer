@@ -118,10 +118,12 @@ export function categoriesView(ctx: Ctx): View {
     const max = Math.max(1, Math.ceil(current.length / f.size));
     f.page = Math.min(Math.max(1, f.page), max);
     const rows = current.slice((f.page - 1) * f.size, f.page * f.size);
+    // 下の階層の行が実際に出ている行（＝開いている行）。絞り込みで子が出ていない行は含めない
+    const shownKeys = new Set(rows.filter((r) => r.path.length > 1).map((r) => pathKey(r.path.slice(0, -1))));
     const st = ctx.store.state;
     const under = productsByNode(st, ctx.store.d.classById);
     const thumbs = (r: CategoryRow) =>
-      thumbsHtml(st, ctx.store.d.classById, r.node.key, under.get(r.node.key) ?? [], r.node.children.length ? (f.open.has(r.node.key) ? '下の階層を閉じる' : '下の階層を開く') : 'この階層の商品をすべて並べる');
+      thumbsHtml(st, ctx.store.d.classById, r.node.key, under.get(r.node.key) ?? [], r.node.children.length ? (f.open.has(r.node.key) ? '下の階層を閉じる' : '下の階層を開く') : 'この階層の商品をすべて並べる', shownKeys.has(r.node.key));
     // 行の左端：下の階層を開閉するボタン。表示階層の設定で最初から開いている行は、開いている印だけ出す
     const toggle = (r: CategoryRow) => {
       if (!r.node.children.length) return '<span class="tw"></span>';
@@ -144,7 +146,7 @@ export function categoriesView(ctx: Ctx): View {
     };
     const body = rows
       .map(
-        (r) => `<div class="tree-row crow d${r.path.length}${r.covered ? ' covered' : ' uncovered'}" data-key="${h(r.node.key)}" role="row" aria-level="${r.path.length}">
+        (r) => `<div class="tree-row crow d${r.path.length}${r.covered ? ' covered' : ' uncovered'}${r.node.children.length && r.path.length >= f.level ? ' can-open' : ''}" data-key="${h(r.node.key)}" role="row" aria-level="${r.path.length}">
           <div class="tree-name" style="padding-left:${(r.path.length - 1) * 20 + 6}px">
             ${toggle(r)}<span class="lv">${r.path.length}</span><span class="t" title="${h(formatPath(r.path))}">${h(r.node.name)}</span>
             ${r.covered ? '' : '<span class="untag" title="このカテゴリーと配下に自社商品がありません">未進出</span>'}
@@ -289,6 +291,13 @@ export function categoriesView(ctx: Ctx): View {
     if (opener) {
       // その行の下の階層だけを、その場で開閉する（ページ位置はそのまま）
       const key = opener.dataset.open!;
+      toggleOpen(key);
+      return renderKeepingScroll(`[data-open="${CSS.escape(key)}"]`);
+    }
+    // ▶ を狙わなくても、カテゴリー名のあたりを押せば下の階層が開閉する
+    const nameCell = t.closest<HTMLElement>('.crow.can-open .tree-name');
+    if (nameCell) {
+      const key = nameCell.closest<HTMLElement>('.crow')!.dataset.key!;
       toggleOpen(key);
       return renderKeepingScroll(`[data-open="${CSS.escape(key)}"]`);
     }
