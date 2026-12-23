@@ -425,7 +425,7 @@ describe('楽天ジャンル対応表', async () => {
     expect(of('sample-003').categoryPath).toEqual(['ゲーム', 'Nintendo Switch', 'アクセサリ']);
     // 商品名ルールでは第四階層に入っていた2商品だけ、分類先が変わる
     expect(r.changed).toBe(2);
-    // 対応表に無いジャンルは、いまの分類を残して要確認
+    // 対応表に無いジャンルは、商品名からの推定で埋めずに未分類・要確認
     expect(r.unmappedGenres).toEqual(['900099']);
     expect(of('sample-005').needsReview).toBe(true);
     expect(of('sample-005').reason).toContain('900099');
@@ -443,6 +443,20 @@ describe('楽天ジャンル対応表', async () => {
     const r = applyGenreClassification(s.products, fixed, MAP, s.categories);
     expect(r.skippedConfirmed).toBe(1);
     expect(r.classifications.find((c) => c.productId === 'sample-001')?.categoryPath).toEqual(['ギター', '弦']);
+  });
+
+  it('対応表に無いジャンルの商品は、商品名からの推定を使わず未分類にする', () => {
+    const s = sampleState();
+    // sample-002 は商品名ルールでネクタイに入っている。対応表から 900002 を外すと未分類に戻る
+    const r = applyGenreClassification(s.products, s.classifications, MAP.filter((m) => m.genreId !== '900002'), s.categories);
+    const c = r.classifications.find((x) => x.productId === 'sample-002')!;
+    expect(c).toMatchObject({ categoryPath: null, source: 'none', needsReview: true });
+    expect(c.reason).toContain('900002');
+    // 推定していた先は副候補として残す
+    expect(c.secondaryPaths[0]).toEqual(['ファッション', 'メンズ', '服＆ファッション小物', 'ネクタイ']);
+    // AI や手動の分類は消さない
+    const ai = s.classifications.map((x) => (x.productId === 'sample-002' ? { ...x, source: 'ai' as const } : x));
+    expect(applyGenreClassification(s.products, ai, [], s.categories).classifications.find((x) => x.productId === 'sample-002')?.categoryPath).not.toBeNull();
   });
 
   it('カテゴリー一覧に無い分類先は使わない', () => {

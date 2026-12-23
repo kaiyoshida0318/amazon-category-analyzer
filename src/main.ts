@@ -113,7 +113,11 @@ async function start(): Promise<void> {
     const latest = [s.imports.amazon?.importedAt, s.imports.rakuten?.importedAt].filter(Boolean).sort().pop();
     foot.innerHTML = `<span class="dot"></span>データ取り込み <b>${h(fmtDate(latest))}</b>`;
     // 左の列にすべてまとめる：ダッシュボード → 集計（押すと一覧へ）→ 下にその他の画面
-    const item = (id: ViewId, label: string) => `<a class="navitem${id === active ? ' on' : ''}" href="#${id}" ${id === active ? 'aria-current="page"' : ''}>${label}</a>`;
+    // 商品にあるのに対応表に無い楽天ジャンルの数（あると分類できない商品が出るので目立たせる）
+    const mapped = new Set(s.genreMap.filter((g) => g.categoryPath).map((g) => g.genreId));
+    const missingGenres = new Set(s.products.filter((p) => p.genreId && !mapped.has(p.genreId)).map((p) => p.genreId)).size;
+    const item = (id: ViewId, label: string) =>
+      `<a class="navitem${id === active ? ' on' : ''}" href="#${id}" ${id === active ? 'aria-current="page"' : ''}>${label}${id === 'genres' && missingGenres ? `<span class="pill" title="対応表に未登録のジャンルが${missingGenres}種あります">未登録 ${missingGenres}</span>` : ''}</a>`;
     kpiBox.innerHTML = hasData(s)
       ? `${item('dashboard', 'ダッシュボード')}<div class="kpi-group">${kpis(open, active)}</div><div class="nav-bottom">${item('genres', 'ジャンル対応表')}${item('candidates', '商品候補')}${item('data', 'データ更新')}</div>`
       : `<div class="nav-bottom" style="margin-top:0">${item('data', 'データ更新')}</div>`;

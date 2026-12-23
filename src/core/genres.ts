@@ -48,7 +48,7 @@ export interface GenreApplyResult {
 /**
  * 対応表に従って商品の分類を決め直す。
  * - ユーザーが確定した分類（confirmed）は変えない
- * - 対応表に無いジャンルの商品は、いまの分類を残して要確認にする
+ * - 対応表に無いジャンルの商品は、商品名からの推定（rule）なら未分類に戻し、それ以外はいまの分類を残して要確認にする
  */
 export function applyGenreClassification(products: Product[], classifications: Classification[], genreMap: GenreMapping[], categories: Category[]): GenreApplyResult {
   const valid = validPathSet(categories);
@@ -72,7 +72,18 @@ export function applyGenreClassification(products: Product[], classifications: C
     const usable = m?.categoryPath && valid.has(pathKey(m.categoryPath));
     if (!m || !usable) {
       unmapped.add(p.genreId);
-      if (cl && !cl.confirmed) {
+      if (cl && !cl.confirmed && cl.source === 'rule') {
+        // 商品名からの推定は見当違いのカテゴリーに入りやすいので、対応表に無いジャンルの商品は
+        // 推定で埋めずに未分類のままにする（対応表に追加すれば分類される）。
+        out.push({
+          ...cl,
+          categoryPath: null,
+          secondaryPaths: cl.categoryPath ? [cl.categoryPath, ...cl.secondaryPaths].slice(0, 3) : cl.secondaryPaths,
+          source: 'none',
+          needsReview: true,
+          reason: `楽天ジャンルID ${p.genreId} が対応表に未登録のため未分類。「ジャンル対応表」で対応先を登録してください。`,
+        });
+      } else if (cl && !cl.confirmed) {
         const note = `楽天ジャンルID ${p.genreId} が対応表に未登録。`;
         out.push(cl.reason.includes(note) ? cl : { ...cl, needsReview: true, reason: (cl.reason ? cl.reason + ' ' : '') + note });
       } else if (cl) out.push(cl);

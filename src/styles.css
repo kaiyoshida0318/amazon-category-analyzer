@@ -333,3 +333,6 @@ td.lv .opener[aria-expanded='true'] { background: var(--navy); border-color: var
 /* 全展開した行は、カテゴリー名や数字を上端にそろえる（どの行のサムネイルかが分かるように） */
 .tree-row:has(.strip.wrap) { align-items: start; }
 .tree-row:has(.strip.wrap) > .tree-name, .tree-row:has(.strip.wrap) > .r { margin-top: 12px; }
+
+.navitem { justify-content: space-between; gap: 8px; }
+.navitem .pill { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 10px; background: #f2a600; color: #2b1d00; white-space: nowrap; }
