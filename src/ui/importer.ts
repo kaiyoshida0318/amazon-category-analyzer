@@ -44,7 +44,7 @@ export function openImportDialog(ctx: Ctx): void {
       <section class="imp">
         <div class="imp-head"><b>商品画像（ADcheck）</b><span class="note" style="margin:0">画像あり ${Object.values(s.productMedia).filter((x) => x.image).length}/${s.products.length}件</span></div>
         <div class="row"><input type="url" id="imp-adcheck" value="${h(s.settings.adcheckUrl)}" placeholder="https://〜.github.io/adcheck/?shop=店舗ID" style="flex:1;min-width:260px" spellcheck="false" aria-label="ADcheckのURL">
-          <button class="btn" data-imp-media>画像を取り込む</button></div>
+          <button class="btn" data-imp-media>画像と売上を取り込む</button></div>
       </section>
       <section class="imp">
         <div class="imp-head"><b>AmazonカテゴリーCSV</b><span class="note" style="margin:0">${info(s.imports.amazon)}</span></div>

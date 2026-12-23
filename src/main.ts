@@ -11,6 +11,7 @@ import { confirmDialog, fmt, fmtDate, h, installTooltips, toast } from './ui/dom
 import { openImportDialog } from './ui/importer';
 import { Store } from './ui/store';
 import { candidatesView } from './ui/views/candidates';
+import { junkai } from './junkai';
 import { categoriesCoverage, categoriesView } from './ui/views/categories';
 import { dashboardView } from './ui/views/dashboard';
 import { dataView } from './ui/views/data';
@@ -255,6 +256,15 @@ async function start(): Promise<void> {
   });
   show(route());
   autoCheck();
+
+  // 商品URL巡回くんの登録状況。開いたとき・この画面に戻ってきたときに取り直す
+  junkai.subscribe(() => current?.view.update());
+  void junkai.refresh(true);
+  const back = () => {
+    if (document.visibilityState === 'visible') void junkai.refresh();
+  };
+  document.addEventListener('visibilitychange', back);
+  window.addEventListener('focus', back);
 }
 
 void start();

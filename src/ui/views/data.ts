@@ -1,4 +1,5 @@
 /** データ更新：CSV の差し替え、差分確認、AI との受け渡し、エクスポート、バックアップ・復元、設定。 */
+import { DEFAULT_JUNKAI_URL, junkai } from '../../junkai';
 import { diffCategories, formatPath, parseAmazonCsv, type CategoryDiff } from '../../core/categories';
 import {
   applyCategoryImport,
@@ -11,7 +12,7 @@ import {
 } from '../../core/classification';
 import { decodeBytes, parseCsv, toCsv } from '../../core/csv';
 import { applyGenreClassification, type GenreApplyResult } from '../../core/genres';
-import { extractAdcheckMedia, mergeMedia, parseAdcheckUrl } from '../../core/media';
+import { extractAdcheckMedia, mergeMedia, parseAdcheckUrl, extractAdcheckSales, pickSales } from '../../core/media';
 import { imageUrl, parseRakutenCsv } from '../../core/products';
 import { classifiedCsv, classifiedJson, emptyState, hasData, normalizeState, serializeState, withLog } from '../../core/state';
 import { buildShareCode, parseShareCode } from '../../sync/github';
@@ -230,14 +231,17 @@ export function dataView(ctx: Ctx, samples: { amazon: string; rakuten: string } 
       const res = await fetch(`${src.dataUrl}?t=${Date.now()}`, { cache: 'no-store' });
       if (!res.ok) throw new Error(res.status === 404 ? `店舗「${src.shop}」のデータが見つかりません。URLの shop を確認してください。` : `ADcheckのデータを取得できませんでした（${res.status}）。`);
       const s = st();
-      const r = mergeMedia(s.products, s.productMedia, extractAdcheckMedia(await res.json()));
+      const json: unknown = await res.json();
+      const r = mergeMedia(s.products, s.productMedia, extractAdcheckMedia(json));
+      const sx = extractAdcheckSales(json);
+      const sales = sx ? pickSales(s.products, sx.sales) : s.productSales;
       ctx.store.set(
         withLog(
-          { ...s, productMedia: r.media, settings: { ...s.settings, adcheckUrl: input } },
-          { kind: 'media', fileName: `ADcheck（${src.shop}）`, summary: `商品画像 ${fmt(r.withImage)}/${fmt(s.products.length)}件（更新 ${fmt(r.changed)}件・画像なし ${fmt(r.missing.length)}件）` },
+          { ...s, productMedia: r.media, productSales: sales, salesAsOf: sx ? sx.asOf : s.salesAsOf, settings: { ...s.settings, adcheckUrl: input } },
+          { kind: 'media', fileName: `ADcheck（${src.shop}）`, summary: `商品画像 ${fmt(r.withImage)}/${fmt(s.products.length)}件（更新 ${fmt(r.changed)}件・画像なし ${fmt(r.missing.length)}件）${sx ? `、売上 ${fmt(Object.keys(sales).length)}商品（${sx.asOf}まで）` : '、売上データなし'}` },
         ),
       );
-      toast(`商品画像を取り込みました：${fmt(r.withImage)}/${fmt(s.products.length)}件`);
+      toast(`商品画像 ${fmt(r.withImage)}/${fmt(s.products.length)}件${sx ? `・売上 ${fmt(Object.keys(sales).length)}商品分（${sx.asOf}まで）` : ''}を取り込みました`);
     } catch (e) {
       const msg = e instanceof TypeError ? 'ADcheckに接続できませんでした。URLとネットワークを確認してください。' : (e as Error).message;
       toast(msg, 'err');
@@ -306,15 +310,31 @@ export function dataView(ctx: Ctx, samples: { amazon: string; rakuten: string } 
           </div>
         </section>
 
-        <section class="panel" id="media-panel"><h2>商品画像（ADcheck連携）</h2>
-          <p class="note">ADcheckに登録されている商品画像と短い商品名を、商品管理番号で突き合わせて取り込みます。取り込んだ画像はカテゴリーツリーと商品一覧に表示され、チーム共有にも保存されます。</p>
+        <section class="panel" id="media-panel"><h2>商品画像・売上（ADcheck連携）</h2>
+          <p class="note">ADcheckに登録されている商品画像と短い商品名を、商品管理番号で突き合わせて取り込みます。あわせて商品ごとの売上（直近30日・90日・1年）も取り込み、カテゴリーツリーの商品を売上順に並べます。取り込んだ内容はチーム共有にも保存されます。売上を最新にするには、このボタンをもう一度押してください。</p>
           <div class="filters">
             <label class="field" style="flex:1;min-width:320px">ADcheckのURL（?shop= 付き）
               <input type="url" id="adcheck-url" value="${h(s.settings.adcheckUrl)}" placeholder="https://〜.github.io/adcheck/?shop=店舗ID" spellcheck="false"></label>
-            <button class="btn primary" data-act="media-import" ${mediaBusy ? 'disabled' : ''}>${mediaBusy ? '取り込み中…' : '画像を取り込む'}</button>
+            <button class="btn primary" data-act="media-import" ${mediaBusy ? 'disabled' : ''}>${mediaBusy ? '取り込み中…' : '画像と売上を取り込む'}</button>
           </div>
-          <div class="stats" style="margin-top:8px"><span class="stat">画像あり<b>${fmt(withImage)}</b></span><span class="stat${s.products.length - withImage ? ' chg' : ''}">画像なし<b>${fmt(s.products.length - withImage)}</b></span></div>
+          <div class="stats" style="margin-top:8px"><span class="stat">画像あり<b>${fmt(withImage)}</b></span><span class="stat">売上あり<b>${fmt(Object.keys(s.productSales).length)}</b></span>${s.salesAsOf ? `<span class="stat">売上の最終日<b>${h(s.salesAsOf)}</b></span>` : ''}<span class="stat${s.products.length - withImage ? ' chg' : ''}">画像なし<b>${fmt(s.products.length - withImage)}</b></span></div>
           ${noImage.length ? `<p class="note" style="margin:0">画像なし：${h(noImage.slice(0, 12).map((p) => p.code || p.id).join('、'))}${noImage.length > 12 ? ` ほか${noImage.length - 12}件` : ''}。ADcheck側で画像を登録してから、もう一度取り込んでください。</p>` : ''}
+        </section>
+
+        <section class="panel" id="junkai-panel"><h2>商品URL巡回くん連携</h2>
+          <p class="note">商品URL巡回くんのランキングタブに登録したAmazonカテゴリーに、ダッシュボードのカテゴリーツリーで「巡回くん」マークを付けます。巡回くんのデータを読むだけで、こちらから書き換えることはありません。この画面を開いたとき・戻ってきたときに自動で読み直します（巡回くんで保存してから反映まで数分かかることがあります）。</p>
+          <div class="filters">
+            <label class="field" style="flex:1;min-width:320px">商品URL巡回くんのURL
+              <input type="url" id="junkai-url" value="${h(junkai.state.url)}" placeholder="${h(DEFAULT_JUNKAI_URL)}" spellcheck="false"></label>
+            <button class="btn primary" data-act="junkai-load" ${junkai.state.busy ? 'disabled' : ''}>${junkai.state.busy ? '読み込み中…' : 'いま読み込む'}</button>
+          </div>
+          <p class="note" style="margin:8px 0 0">${
+            junkai.state.error
+              ? `読み込めていません：${h(junkai.state.error)}`
+              : junkai.state.fetchedAt
+                ? `登録されているランキング ${fmt(junkai.state.entries.length)}件（${fmtDate(junkai.state.fetchedAt)} に読み込み）`
+                : 'まだ読み込んでいません'
+          }</p>
         </section>
 
         <section class="panel"><h2>設定</h2>
@@ -367,6 +387,16 @@ export function dataView(ctx: Ctx, samples: { amazon: string; rakuten: string } 
     if (!act) return;
     const s = st();
     switch (act) {
+      case 'junkai-load': {
+        const url = (root.querySelector('#junkai-url') as HTMLInputElement).value.trim();
+        if (url !== junkai.state.url) junkai.setUrl(url);
+        if (!url) return toast('商品URL巡回くんとの連動を止めました');
+        void junkai.refresh(true).then(() => {
+          const st = junkai.state;
+          toast(st.error ? `読み込めませんでした：${st.error}` : `商品URL巡回くんから ${st.entries.length}件 読み込みました`, st.error ? 'err' : 'ok');
+        });
+        return;
+      }
       case 'media-import':
         return importMedia();
       case 'sync-connect':

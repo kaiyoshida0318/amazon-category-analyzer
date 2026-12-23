@@ -3,7 +3,7 @@
  * 別ツール「ADcheck」が公開している共有データ（productCache）から、
  * 商品管理番号をキーに商品画像と短い商品名を取り込む。
  */
-import type { Product, ProductMedia } from './types';
+import type { Product, ProductMedia, ProductSales } from './types';
 
 export interface AdcheckSource {
   shop: string;
@@ -77,3 +77,54 @@ export function mergeMedia(products: Product[], existing: Record<string, Product
   }
   return { media, withImage, changed, missing };
 }
+
+export interface SalesExtract {
+  sales: Record<string, ProductSales>;
+  /** 売上データの最終日（YYYY-MM-DD）。 */
+  asOf: string;
+}
+
+const DAY = 86_400_000;
+
+/**
+ * ADcheck の rpp_data.json の商品別・日別売上（salesRows）を、商品ごとに
+ * 直近30日・90日・365日で合計する。期間は「データの最終日」から数える。
+ * 売上データが入っていなければ null。
+ */
+export function extractAdcheckSales(json: unknown): SalesExtract | null {
+  const rows = (json as { salesRows?: unknown } | null)?.salesRows;
+  if (!Array.isArray(rows)) return null;
+  const valid: { date: string; id: string; sales: number }[] = [];
+  let asOf = '';
+  for (const raw of rows) {
+    const r = (raw ?? {}) as { date?: unknown; itemCode?: unknown; sales?: unknown };
+    const sales = Number(r.sales);
+    if (typeof r.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(r.date) || r.itemCode == null || !Number.isFinite(sales)) continue;
+    valid.push({ date: r.date, id: String(r.itemCode), sales });
+    if (r.date > asOf) asOf = r.date;
+  }
+  if (!asOf) return null;
+  const end = Date.parse(`${asOf}T00:00:00Z`);
+  const from = (days: number) => new Date(end - (days - 1) * DAY).toISOString().slice(0, 10);
+  const [f30, f90, f365] = [from(30), from(90), from(365)];
+  const sales: Record<string, ProductSales> = {};
+  for (const r of valid) {
+    if (r.date < f365) continue;
+    const t = (sales[r.id] ??= { d30: 0, d90: 0, d365: 0 });
+    t.d365 += r.sales;
+    if (r.date >= f90) t.d90 += r.sales;
+    if (r.date >= f30) t.d30 += r.sales;
+  }
+  return { sales, asOf };
+}
+
+/** 現在の商品に対応する分だけを残す。 */
+export function pickSales(products: Product[], sales: Record<string, ProductSales>): Record<string, ProductSales> {
+  const out: Record<string, ProductSales> = {};
+  for (const p of products) if (sales[p.id]) out[p.id] = sales[p.id]!;
+  return out;
+}
+
+export type SalesPeriod = keyof ProductSales;
+/** これ未満の売上の商品は、カテゴリーツリーで「その他」にまとめる。 */
+export const SMALL_SALES = 10_000;

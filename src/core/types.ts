@@ -123,10 +123,17 @@ export interface ProductMedia {
   label: string;
 }
 
+/** 商品ごとの売上（税込・円）。ADcheck の売上データの最終日から数えた期間の合計。 */
+export interface ProductSales {
+  d30: number;
+  d90: number;
+  d365: number;
+}
+
 export interface Settings {
   /** 楽天の店舗URL名（例: my-shop）。画像と商品ページのリンクに使う。 */
   rakutenShopId: string;
-  /** ADcheck の画面 URL（?shop= 付き）。商品画像の取り込み元。 */
+  /** ADcheck の画面 URL（?shop= 付き）。商品画像と売上の取り込み元。 */
   adcheckUrl: string;
 }
 
@@ -158,6 +165,10 @@ export interface AppState {
   genreMap: GenreMapping[];
   /** 商品管理番号 → 画像・表示名。 */
   productMedia: Record<string, ProductMedia>;
+  /** 商品管理番号 → 売上。ADcheck から取り込む。 */
+  productSales: Record<string, ProductSales>;
+  /** 売上データの最終日（YYYY-MM-DD）。未取り込みなら null。 */
+  salesAsOf: string | null;
   settings: Settings;
   imports: { amazon: ImportInfo | null; rakuten: ImportInfo | null };
   importLog: ImportLogEntry[];

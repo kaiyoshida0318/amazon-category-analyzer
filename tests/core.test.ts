@@ -485,3 +485,91 @@ describe('楽天ジャンル対応表', async () => {
     expect(() => importGenreMap({ foo: 1 }, [], s.categories)).toThrow();
   });
 });
+
+import { extractJunkai, junkaiDataUrl, matchJunkai, rankingKey } from '../src/core/junkai';
+
+describe('商品URL巡回くんとの連動', () => {
+  it('ランキングURLからカテゴリー番号を取り出す', () => {
+    expect(rankingKey('https://www.amazon.co.jp/gp/bestsellers/hpc/4159909051/ref=zg_bs_nav_hpc_2_169911011')).toBe('4159909051');
+    expect(rankingKey('https://www.amazon.co.jp/gp/bestsellers/electronics/85405051')).toBe('85405051');
+    expect(rankingKey('https://www.amazon.co.jp/-/en/gp/bestsellers/hpc/169822011?language=ja_JP')).toBe('169822011');
+    expect(rankingKey('https://www.amazon.co.jp/gp/bestsellers/hpc')).toBe('top:hpc');
+    expect(rankingKey('https://www.amazon.co.jp/dp/B000000000')).toBeNull();
+    expect(rankingKey('https://ranking.rakuten.co.jp/daily/208203/')).toBeNull();
+    expect(rankingKey('')).toBeNull();
+  });
+
+  it('画面のURLからデータの場所を作る', () => {
+    expect(junkaiDataUrl('https://example.github.io/junkai/')).toBe('https://example.github.io/junkai/data/products.json');
+    expect(junkaiDataUrl('https://example.github.io/junkai/index.html?x=1')).toBe('https://example.github.io/junkai/data/products.json');
+    expect(junkaiDataUrl('javascript:alert(1)')).toBeNull();
+    expect(junkaiDataUrl('なにか')).toBeNull();
+  });
+
+  const FILE = {
+    sections: {
+      amazon: { items: [
+        { nameAmazon: 'サンプルAの売れ筋ランキング', urlAmazon: 'https://www.amazon.co.jp/gp/bestsellers/sample/111', picks: [{}, {}] },
+        { name: '一覧に無い階層', urlAmazon: 'https://www.amazon.co.jp/gp/bestsellers/sample/999', picks: [] },
+        { name: 'URLなし', urlAmazon: '' },
+      ] },
+      rakuten: { items: [{ name: '楽天側から', urlAmazon: 'https://www.amazon.co.jp/gp/bestsellers/sample/111/ref=zg_bs_nav_sample_2_1', picks: [{}] }] },
+      rivals: { items: [{ name: '店', urlAmazon: 'https://www.amazon.co.jp/gp/bestsellers/sample/222' }] },
+    },
+  };
+
+  it('ランキングの2つのタブだけを取り出す', () => {
+    const e = extractJunkai(FILE);
+    expect(e.map((x) => [x.tab, x.key, x.name, x.picks])).toEqual([
+      ['amazon', '111', 'サンプルA', 2],
+      ['amazon', '999', '一覧に無い階層', 0],
+      ['rakuten', '111', '楽天側から', 1],
+    ]);
+    expect(() => extractJunkai({ foo: 1 })).toThrow();
+  });
+
+  it('カテゴリー番号で階層に結びつけ、上の階層には件数を伝える', () => {
+    const cat = (path: string[], id: string) => ({ ...sampleState().categories[0]!, path, url: `https://www.amazon.co.jp/gp/bestsellers/sample/${id}/ref=zg_bs_nav_sample_${path.length}_1` });
+    const idx = buildCategoryIndex([cat(['親', '子A'], '111'), cat(['親', '子B'], '222'), cat(['別', '子C'], '333')], []);
+    const m = matchJunkai(idx.roots, extractJunkai(FILE));
+    expect(m.matched).toBe(1);
+    expect(m.byNode.get(pathKey(['親', '子A']))?.own.map((e) => e.tab)).toEqual(['amazon', 'rakuten']);
+    expect(m.byNode.get(pathKey(['親']))).toMatchObject({ own: [], below: 1 });
+    expect(m.byNode.has(pathKey(['親', '子B']))).toBe(false);
+    expect(m.byNode.has(pathKey(['別']))).toBe(false);
+    expect(m.unmatched.map((e) => e.key)).toEqual(['999']);
+  });
+});
+
+import { extractAdcheckSales, pickSales } from '../src/core/media';
+
+describe('ADcheckの売上', () => {
+  const rows = [
+    { date: '2026-06-30', itemCode: 'a', sales: 1000 },
+    { date: '2026-06-01', itemCode: 'a', sales: 200 }, // ちょうど30日目
+    { date: '2026-05-31', itemCode: 'a', sales: 30 }, // 31日前 → 90日には入る
+    { date: '2026-04-02', itemCode: 'a', sales: 4 }, // ちょうど90日目
+    { date: '2026-04-01', itemCode: 'a', sales: 5 }, // 91日前 → 1年だけ
+    { date: '2025-06-30', itemCode: 'a', sales: 9999 }, // 366日前 → 入らない
+    { date: '2026-06-29', itemCode: 123, sales: '50' },
+    { date: 'x', itemCode: 'b', sales: 1 },
+    { date: '2026-06-29', itemCode: 'c', sales: 'abc' },
+  ];
+  it('最終日から数えて30日・90日・1年で合計する', () => {
+    const r = extractAdcheckSales({ salesRows: rows })!;
+    expect(r.asOf).toBe('2026-06-30');
+    expect(r.sales.a).toEqual({ d30: 1200, d90: 1234, d365: 1239 });
+    expect(r.sales['123']).toEqual({ d30: 50, d90: 50, d365: 50 });
+    expect(r.sales.b).toBeUndefined();
+    expect(r.sales.c).toBeUndefined();
+  });
+  it('売上データが無いファイルは null', () => {
+    expect(extractAdcheckSales({ productCache: {} })).toBeNull();
+    expect(extractAdcheckSales({ salesRows: [] })).toBeNull();
+  });
+  it('いまの商品の分だけ残す', () => {
+    const s = sampleState();
+    const id = s.products[0]!.id;
+    expect(Object.keys(pickSales(s.products, { [id]: { d30: 1, d90: 1, d365: 1 }, zzz: { d30: 9, d90: 9, d365: 9 } }))).toEqual([id]);
+  });
+});
