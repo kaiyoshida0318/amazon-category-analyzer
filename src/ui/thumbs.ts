@@ -8,7 +8,7 @@ import { imageUrl } from '../core/products';
 import type { AppState, Classification, Product } from '../core/types';
 import { fmt, h, tipAttr } from './dom';
 
-/** 1行に並べる上限（「全展開」でそれ以上も出す）。 */
+/** 1行に並べる上限（「右の商品を全部見る」でそれ以上も出す）。 */
 const THUMB_LIMIT = 24;
 
 export const PERIOD_LABEL: Record<SalesPeriod, string> = { d30: '直近30日', d90: '直近90日', d365: '直近1年' };
@@ -63,11 +63,13 @@ export function productsByNode(s: AppState, classById: Map<string, Classificatio
  * 1行ぶんのサムネイル。
  * moreTitle: 左端の「全n件」ボタンの説明（押したときの動きは画面側で決める）。
  */
-export function thumbsHtml(s: AppState, classById: Map<string, Classification>, key: string, all: Product[], moreTitle: string, expanded = false): string {
+export function thumbsHtml(s: AppState, classById: Map<string, Classification>, key: string, all: Product[], moreTitle: string, expanded = false, closable = expanded): string {
   // 下の階層を開いている行では、下の行に出る商品を重ねて出さない。
   // その階層に直接分類された商品（下のどの行にも出ないもの）だけを残す。
   const list = expanded ? all.filter((p) => pathKey(classById.get(p.id)?.categoryPath ?? []) === key) : all;
-  if (!list.length) return '';
+  // 「全n件」で下の階層を開いた行には、同じ場所に「閉じる」を出す（直下の商品が無い行でも出す）
+  const close = expanded && closable ? `<button class="pmore pclose" data-more="${h(key)}" title="開いた下の階層を閉じる">閉じる</button>` : '';
+  if (!list.length) return close;
   const wide = thumbUi.wide.has(key);
   const sales = hasSales(s);
   const salesOf = (p: Product) => s.productSales[p.id]?.[thumbUi.period] ?? 0;
@@ -103,13 +105,14 @@ export function thumbsHtml(s: AppState, classById: Map<string, Classification>, 
       ? `<div class="pothers"><span class="pothers-h">その他 ${fmt(minor.length)}件<small>${yen(SMALL_SALES)}未満</small></span>${minor.map(cell(true)).join('')}</div>`
       : `<button class="pothers-chip" data-wide="${h(key)}" title="${PERIOD_LABEL[thumbUi.period]}の売上が${yen(SMALL_SALES)}未満の商品。押すとこの場に並べます">その他<b>${fmt(minor.length)}</b>件</button>`;
   // 件数は左端に固定幅で置く（サムネイルの並び始めを行ごとにそろえるため）
-  const total = `<button class="pmore" data-more="${h(key)}" title="${h(expanded ? `この階層に直接分類された商品（下の階層の商品は下の行に出ています）。${moreTitle}` : moreTitle)}">${expanded ? '直下' : '全'}${fmt(list.length)}件</button>`;
-  // 件数の右に「全展開」。1行に収まらない行でだけ見せる（収まるかどうかは描画後に測る）。
-  const spread = `<button class="pwide" data-wide="${h(key)}" aria-expanded="${wide}" ${wide || main.length > THUMB_LIMIT ? '' : 'hidden'} title="${wide ? '1行に戻す' : 'この階層の商品をすべてこの場に並べる'}">${wide ? 'たたむ' : '全展開'}</button>`;
+  const direct = `<span class="pdirect" title="この階層に直接分類された商品（下の階層の商品は下の行に出ています）">直下${fmt(list.length)}件</span>`;
+  const total = close ? close + direct : `<button class="pmore" data-more="${h(key)}" title="${h(expanded ? `この階層に直接分類された商品（下の階層の商品は下の行に出ています）。${moreTitle}` : moreTitle)}">${expanded ? '直下' : '全'}${fmt(list.length)}件</button>`;
+  // 件数の右に「右の商品を全部見る」。1行に収まらない行でだけ見せる（収まるかどうかは描画後に測る）。
+  const spread = `<button class="pwide" data-wide="${h(key)}" aria-expanded="${wide}" ${wide || main.length > THUMB_LIMIT ? '' : 'hidden'} title="${wide ? '1行に戻す' : 'この階層の商品をすべてこの場に並べる'}">${wide ? 'たたむ' : '右の商品を<br>全部見る'}</button>`;
   return `${total}${spread}<div class="strip${wide ? ' wrap' : ''}">${cells}${wide ? others : ''}</div>${wide ? '' : others}`;
 }
 
-/** 描画後に、1行に収まっている行の「全展開」を隠す。 */
+/** 描画後に、1行に収まっている行の「右の商品を全部見る」を隠す。 */
 export function markOverflow(root: ParentNode): void {
   root.querySelectorAll<HTMLElement>('.thumbs').forEach((box) => {
     const strip = box.querySelector<HTMLElement>('.strip');

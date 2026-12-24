@@ -123,7 +123,7 @@ export function categoriesView(ctx: Ctx): View {
     const st = ctx.store.state;
     const under = productsByNode(st, ctx.store.d.classById);
     const thumbs = (r: CategoryRow) =>
-      thumbsHtml(st, ctx.store.d.classById, r.node.key, under.get(r.node.key) ?? [], r.node.children.length ? (f.open.has(r.node.key) ? '下の階層を閉じる' : '下の階層を開く') : 'この階層の商品をすべて並べる', shownKeys.has(r.node.key));
+      thumbsHtml(st, ctx.store.d.classById, r.node.key, under.get(r.node.key) ?? [], r.node.children.length ? (f.open.has(r.node.key) ? '下の階層を閉じる' : '下の階層を開く') : 'この階層の商品をすべて並べる', shownKeys.has(r.node.key), f.open.has(r.node.key) && r.path.length >= f.level);
     // 行の左端：下の階層を開閉するボタン。表示階層の設定で最初から開いている行は、開いている印だけ出す
     const toggle = (r: CategoryRow) => {
       if (!r.node.children.length) return '<span class="tw"></span>';

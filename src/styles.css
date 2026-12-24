@@ -325,7 +325,7 @@ td.lv .opener[aria-expanded='true'] { background: var(--accent-soft); }
 .kpi-group + .nav-bottom { margin-top: 14px; }
 
 /* ---- カテゴリーツリー：サムネイルの全展開 ---- */
-.pwide { flex: none; height: 42px; width: 58px; padding: 0 4px; border: 1px solid #c5cfdd; border-radius: 5px; background: var(--surface); color: var(--ink); font-weight: 700; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+.pwide { flex: none; height: 42px; width: 72px; padding: 0 3px; line-height: 1.3; border: 1px solid #c5cfdd; border-radius: 5px; background: var(--surface); color: var(--ink); font-weight: 700; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
 .pwide:hover { background: var(--surface-2); border-color: #9fb0c8; }
 .pwide[aria-expanded='true'] { background: var(--navy); border-color: var(--navy); color: #fff; }
 .pwide[hidden] { display: block; visibility: hidden; }
@@ -448,5 +448,12 @@ td.thumbs-cell .thumbs:empty::after { content: '—'; color: #a5afbf; }
 .tree-row.crow.can-open .tree-name:hover span.t { color: var(--accent); }
 
 /* ---- カテゴリー名の右の小さなリンク（Amazon売れ筋ランキングへ） ---- */
-.tree-name .jump { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 2px; border-radius: 4px; color: #8b97a9; }
+.tree-name .jump { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; margin-left: 2px; border-radius: 5px; color: #8b97a9; }
+.tree-name .jump svg { width: 22px; height: 22px; }
+.tree-name .jump svg path { stroke-width: 1.1; }
 .tree-name .jump:hover, .tree-name .jump:focus-visible { color: var(--accent); background: var(--accent-soft); text-decoration: none; }
+
+/* ---- 「全n件」で開いた行の「閉じる」と、直下の商品の件数 ---- */
+.pmore.pclose { border-style: solid; border-color: var(--navy); background: var(--navy); color: #fff; }
+.pmore.pclose:hover { background: #24365c; }
+.pdirect { flex: none; font-size: 11.5px; font-weight: 700; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
