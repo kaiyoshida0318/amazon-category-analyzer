@@ -144,12 +144,17 @@ export function categoriesView(ctx: Ctx): View {
       const l = rankingLink(r.node);
       return l ? `<a class="ext" href="${h(l.url)}" target="_blank" rel="noopener noreferrer" title="「${h(r.node.name)}」のAmazon売れ筋ランキングを開く${l.derived ? '（配下のURLから推定したページ）' : ''}">Amazon ↗</a>` : '';
     };
+    // カテゴリー名のすぐ右に出す小さなリンク（そのカテゴリーのAmazon売れ筋ランキングへ）
+    const jump = (r: CategoryRow) => {
+      const l = rankingLink(r.node);
+      return l ? `<a class="jump" data-ext href="${h(l.url)}" target="_blank" rel="noopener noreferrer" title="「${h(r.node.name)}」のAmazon売れ筋ランキングを開く${l.derived ? '（配下のURLから推定したページ）' : ''}" aria-label="${h(r.node.name)}のAmazon売れ筋ランキングを新しいタブで開く"><svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M4.5 2.5H2.5v7h7v-2M7 2h3v3M10 2 5.5 6.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>` : '';
+    };
     const body = rows
       .map(
         (r) => `<div class="tree-row crow d${r.path.length}${r.covered ? ' covered' : ' uncovered'}${r.node.children.length && r.path.length >= f.level ? ' can-open' : ''}" data-key="${h(r.node.key)}" role="row" aria-level="${r.path.length}">
           <div class="tree-name" style="padding-left:${(r.path.length - 1) * 20 + 6}px">
-            ${toggle(r)}<span class="lv">${r.path.length}</span><span class="t" title="${h(formatPath(r.path))}">${h(r.node.name)}</span>
-            ${r.covered ? '' : '<span class="untag" title="このカテゴリーと配下に自社商品がありません">未進出</span>'}
+            ${toggle(r)}<span class="lv">${r.path.length}</span><span class="t" title="${h(formatPath(r.path))}${r.covered ? '' : '（未進出：このカテゴリーと配下に自社商品がありません）'}">${h(r.node.name)}</span>
+            ${jump(r)}
           </div>
           <div class="lvcounts">${below(r)}</div>
           <div class="jkc">${junkaiMark(ctx.store.d.index, r.node)}</div>
@@ -296,7 +301,7 @@ export function categoriesView(ctx: Ctx): View {
     }
     // ▶ を狙わなくても、カテゴリー名のあたりを押せば下の階層が開閉する
     const nameCell = t.closest<HTMLElement>('.crow.can-open .tree-name');
-    if (nameCell) {
+    if (nameCell && !t.closest('[data-ext]')) {
       const key = nameCell.closest<HTMLElement>('.crow')!.dataset.key!;
       toggleOpen(key);
       return renderKeepingScroll(`[data-open="${CSS.escape(key)}"]`);

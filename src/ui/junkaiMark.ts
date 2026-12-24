@@ -21,7 +21,7 @@ export function junkaiMark(index: CategoryIndex, n: TreeNode): string {
     const picks = m.own.reduce((a, e) => a + e.picks, 0);
     const tabs = [...new Set(m.own.map((e) => (e.tab === 'amazon' ? 'amazonランキング' : '楽天ランキング')))].join('・');
     const tip = tipAttr('商品URL巡回くんに登録済み', [`タブ：${tabs}`, `拾った商品：${picks}件`, ...(m.below ? [`下の階層にも ${m.below}件 登録あり`] : []), 'クリックで巡回くんを開く']);
-    return `<a class="jk" href="${h(junkai.state.url)}" target="_blank" rel="noopener noreferrer" data-ext ${tip} aria-label="${h(n.name)}は商品URL巡回くんに登録済み。巡回くんを開く"><span aria-hidden="true">↻</span>登録済${picks ? `<b>${fmt(picks)}</b>` : ''}</a>`;
+    return `<a class="jk" href="${h(junkai.state.url)}" target="_blank" rel="noopener noreferrer" data-ext ${tip} aria-label="${h(n.name)}は商品URL巡回くんに登録済み。巡回くんを開く"><span aria-hidden="true">↻</span>登録済み</a>`;
   }
   return `<span class="jk sub" ${tipAttr('下の階層が商品URL巡回くんに登録されています', [`${m.below}カテゴリー`, '行を開くと確認できます'])}><span aria-hidden="true">↻</span>下に${fmt(m.below)}</span>`;
 }

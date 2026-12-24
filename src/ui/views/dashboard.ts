@@ -88,6 +88,13 @@ export function dashboardView(ctx: Ctx): View {
     return `<a class="ext" href="${h(link.url)}" target="_blank" rel="noopener noreferrer" data-ext title="「${h(n.name)}」のAmazon売れ筋ランキングを開く${note}" aria-label="${h(n.name)}のAmazon売れ筋ランキングを新しいタブで開く">Amazon ↗</a>`;
   }
 
+  /** カテゴリー名のすぐ右に出す小さなリンク（そのカテゴリーのAmazon売れ筋ランキングへ）。 */
+  function jumpLink(n: TreeNode): string {
+    const link = rankingLink(n);
+    if (!link) return '';
+    return `<a class="jump" data-ext href="${h(link.url)}" target="_blank" rel="noopener noreferrer" title="「${h(n.name)}」のAmazon売れ筋ランキングを開く${link.derived ? '（配下のURLから推定したページ）' : ''}" aria-label="${h(n.name)}のAmazon売れ筋ランキングを新しいタブで開く"><svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M4.5 2.5H2.5v7h7v-2M7 2h3v3M10 2 5.5 6.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>`;
+  }
+
   function tree(): string {
     const rec = (n: TreeNode): string => {
       if (!inScope(n)) return '';
@@ -99,7 +106,7 @@ export function dashboardView(ctx: Ctx): View {
           <div class="tree-name" style="padding-left:${(n.depth - 1) * 20 + 6}px">
             ${kids.length ? `<button class="tw" data-toggle="${h(n.key)}" aria-label="${open ? '折りたたむ' : '展開する'}">${open ? '▼' : '▶'}</button>` : '<span class="tw"></span>'}
             <span class="lv">${n.depth}</span><span class="t" title="${h(formatPath(n.path))}">${h(n.name)}</span>
-            ${q && q.grade !== '未' ? gradeBadge(q.grade) : ''}
+            ${q && q.grade !== '未' ? gradeBadge(q.grade) : ''}${jumpLink(n)}
           </div>
           <div class="jkc">${junkaiMark(d().index, n)}</div>
           <div class="amz">${amazonLink(n)}</div>

@@ -412,7 +412,6 @@ td.thumbs-cell .thumbs:empty::after { content: '—'; color: #a5afbf; }
 .tree-row.crow span.tw.on { color: #a5afbf; font-size: 10px; }
 .tree-row.crow.uncovered .tree-name span.t { color: #7c889b; font-weight: 400; border-bottom-color: color-mix(in srgb, var(--lvc) 35%, transparent); }
 .tree-row.crow.uncovered .tree-name .lv { opacity: .45; }
-.untag { flex: none; margin-left: 4px; font-size: 10px; color: #98a3b3; border: 1px solid #dfe4ec; border-radius: 8px; padding: 0 6px; line-height: 1.5; white-space: nowrap; }
 /* 下の階層ごとの進出数（階層の色の番号＋進出済み／全体） */
 .lvcounts { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .lvcount { display: inline-flex; align-items: baseline; gap: 3px; padding: 1px 7px 1px 2px; border-radius: 10px; background: #f1f4f9; font-size: 12px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -447,3 +446,7 @@ td.thumbs-cell .thumbs:empty::after { content: '—'; color: #a5afbf; }
 /* カテゴリー名のあたりを押しても開閉できる行 */
 .tree-row.crow.can-open .tree-name { cursor: pointer; align-self: stretch; }
 .tree-row.crow.can-open .tree-name:hover span.t { color: var(--accent); }
+
+/* ---- カテゴリー名の右の小さなリンク（Amazon売れ筋ランキングへ） ---- */
+.tree-name .jump { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 2px; border-radius: 4px; color: #8b97a9; }
+.tree-name .jump:hover, .tree-name .jump:focus-visible { color: var(--accent); background: var(--accent-soft); text-decoration: none; }
